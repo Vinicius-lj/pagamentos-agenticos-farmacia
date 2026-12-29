@@ -10,6 +10,7 @@ from continuo import contexto
 from continuo.compras import ap2, regras
 from continuo.compras.modelos import (
     ENCERRAM_O_CICLO,
+    EXIGEM_NOVO_MANDATO,
     Bloqueio,
     Motivo,
     Situacao,
@@ -31,6 +32,11 @@ _TENTATIVAS_DE_RESERVA = 3
 _ESPERAS_PELA_CARTEIRA = (0, 1, 2, 2)
 _ESPERAS_PELA_REDE = (2, 2, 2, 2)
 ENVIADAS = [Situacao.PAGAMENTO_PENDENTE, Situacao.PAGAMENTO_INCERTO, Situacao.PENDENCIA]
+
+_MOTIVOS_DE_NOVO_MANDATO = {
+    Motivo.LIMITE_TOTAL_ATINGIDO: "O saldo da sua autorização não cobre uma nova compra.",
+    Motivo.NUMERO_DE_COMPRAS_ATINGIDO: "Sua autorização já atingiu o número máximo de compras.",
+}
 
 
 @dataclass(frozen=True)
@@ -98,6 +104,10 @@ class ServicoDeCompras:
             return operacoes[operacao]()
         except Bloqueio as b:
             self._evento(sessao, "RECUSADA", operacao=operacao, motivo=b.motivo, detalhe=b.detalhe)
+            # Se propor_compra passou do saldo, outra opção mais barata ainda pode caber.
+            sem_saida = operacao != "propor_compra" or b.motivo in ENCERRAM_O_CICLO
+            if b.motivo in EXIGEM_NOVO_MANDATO and sem_saida:
+                return self._pedir_novo_mandato(sessao, b)
             return self._rejeitada(b)
 
     # --- Consultas e decisões sem compra ----------------------------------------
@@ -170,6 +180,15 @@ class ServicoDeCompras:
             self._abrir_excecao(sessao, mandato, excecao_id, "DECISAO", motivo=_texto(motivo))
         self._evento(sessao, "DEVOLVIDA_AO_PACIENTE", excecaoId=excecao_id, motivo=_texto(motivo))
         return {"situacao": "AGUARDANDO_PACIENTE", "excecaoId": excecao_id, "encerraCiclo": True}
+
+    def _pedir_novo_mandato(self, sessao: Sessao, b: Bloqueio) -> dict:
+        """Nenhuma oferta cabe no que resta do mandato. O paciente precisa saber disso."""
+        _, mandato = self._mandato(sessao)
+        excecao_id = f"{self._tarefa(sessao)}#NOVO_MANDATO"
+        self._abrir_excecao(
+            sessao, mandato, excecao_id, "NOVO_MANDATO", motivo=_MOTIVOS_DE_NOVO_MANDATO[b.motivo]
+        )
+        return self._rejeitada(b) | {"excecaoId": excecao_id, "encerraCiclo": True}
 
     def _opcoes(self, registro: dict, mandato: regras.Mandato) -> tuple[list[Opcao], list[Opcao]]:
         """Ofertas equivalentes nas farmácias autorizadas: (dentro do limite, acima do limite)."""

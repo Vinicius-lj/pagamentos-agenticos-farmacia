@@ -645,7 +645,7 @@ cd ../frontend
 npm test
 ```
 
-**Planejados:** `test_agente_manipulado.py` e `test_privacidade.py`. Os demais estão prontos.
+**Planejado:** `test_privacidade.py`. Os demais estão prontos.
 
 | Arquivo | O que verifica |
 |---|---|
@@ -660,7 +660,7 @@ npm test
 | `test_reconciliacao.py` | Cada resultado possível após a perda da confirmação. |
 | `test_farmacias.py` | Oferta, pedido repetido, aviso de pagamento de outra oferta e falta de resposta. |
 | `test_ferramentas_mcp.py` | Nenhuma ferramenta aceita valor, destinatário ou mandato. |
-| `test_agente_manipulado.py` | Mensagens e propostas não ampliam as restrições. |
+| `test_agente_manipulado.py` | Um agente malicioso, ligado ao Serviço de Compras completo, não paga fora da autorização. |
 | `test_contexto.py` | Espera recusada quando o estoque acabaria antes da entrega. |
 | `test_decisoes.py` | Contexto do paciente, espera e retomada do ciclo. |
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |

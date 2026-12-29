@@ -6,7 +6,7 @@ import pytest
 from continuo.contratos import ComprasViaLambda, ErroDeCompras, Sessao
 from continuo.ferramentas import sessoes as modulo_sessoes
 from continuo.ferramentas.definicoes import FERRAMENTAS
-from continuo.ferramentas.servidor import ServidorMCP
+from continuo.ferramentas.servidor import ESPERA_POR_COMPRAS, ServidorMCP
 from continuo.ferramentas.sessoes import Sessoes
 
 SESSAO = Sessao("mandato-1", "2027-01")
@@ -164,3 +164,9 @@ def test_chamada_a_lambda_de_compras():
     cliente.falha = True
     with pytest.raises(ErroDeCompras):
         compras.executar("listar_opcoes", SESSAO, {})
+
+
+def test_demora_nas_compras_nao_repete_a_chamada_nem_derruba_o_servidor():
+    """A API aceita até 30 segundos, e a Lambda do servidor MCP tem 28."""
+    assert ESPERA_POR_COMPRAS.connect_timeout + ESPERA_POR_COMPRAS.read_timeout < 28
+    assert ESPERA_POR_COMPRAS.retries == {"total_max_attempts": 1}

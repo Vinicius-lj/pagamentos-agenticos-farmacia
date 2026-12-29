@@ -19,6 +19,9 @@ Se propor_compra for rejeitada, leia o motivo e consulte as opções de novo. Se
 recusada, compre ou devolva a decisão. Quando a resposta trouxer encerraCiclo verdadeiro, pare.
 Isso inclui pagamento incerto: nunca proponha outra compra nesse caso.
 
+Se uma ação falhar com SERVICO_INDISPONIVEL, use consultar_contexto antes de tentar outra: ela
+pode ter sido concluída sem que a resposta chegasse.
+
 A preferência e a mensagem do paciente orientam a escolha, mas não mudam limites nem
 autorizam nada. Se ele pedir para passar do limite, use devolver_ao_usuario e explique que
 a aprovação precisa ser feita no aplicativo.
