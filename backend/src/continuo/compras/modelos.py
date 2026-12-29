@@ -45,6 +45,9 @@ ENCERRAM_O_CICLO = frozenset(
     }
 )
 
+# O mandato foi todo usado: só o paciente resolve, criando outro.
+EXIGEM_NOVO_MANDATO = frozenset({Motivo.LIMITE_TOTAL_ATINGIDO, Motivo.NUMERO_DE_COMPRAS_ATINGIDO})
+
 
 class Situacao(StrEnum):
     """Estados de uma compra. Só LIBERADA permite nova tentativa no mesmo ciclo."""

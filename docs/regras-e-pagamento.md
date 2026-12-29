@@ -81,6 +81,8 @@ tabela.put_item(Item={"mandateId": mandate_id, "situacao": "ATIVO", **documentos
 2. Gravar no item o resultado de `aprovar_excecao(excecao, chave_plataforma, inicio, fim)`, com `situacao: "APROVADA"`. Usar validade curta, como 10 minutos.
 3. Chamar o Serviço de Compras com `{"operacao": "executar_aprovacao", "argumentos": {"excecaoId": "..."}}`.
 
+**Avisar que o mandato acabou.** Uma exceção do tipo `NOVO_MANDATO` indica que o saldo ou o número de compras se esgotou. Ela não pode ser aprovada: mostrar o `motivo` e oferecer a criação de um novo mandato.
+
 **Cadastros:**
 
 ```json
@@ -95,6 +97,7 @@ tabela.put_item(Item={"mandateId": mandate_id, "situacao": "ATIVO", **documentos
 
 - O contrato de `contratos.py` foi seguido sem mudanças. `opcaoId` tem o formato `farmacia|sku`.
 - `aguardar` grava a data em `Mandatos`, e o Reconciliador chama o iniciador nesse dia, com o mesmo ciclo.
+- O servidor MCP espera até 22 segundos por uma compra. Se a resposta não chegar, o agente consulta de novo e recebe o estado atual, sem iniciar outra.
 - Em `agente-e-farmacias.ts`, a propriedade `reconciliador` dá a ele acesso às rotas de pedido.
 
 ## Para a frente 4: telas

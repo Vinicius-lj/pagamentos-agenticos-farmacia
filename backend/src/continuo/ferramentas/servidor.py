@@ -11,6 +11,7 @@ from functools import lru_cache
 from typing import Any
 
 import boto3
+from botocore.config import Config
 
 from continuo.contratos import ComprasViaLambda, ServicoDeCompras
 from continuo.ferramentas.definicoes import FERRAMENTAS, erro_nos_argumentos
@@ -20,6 +21,9 @@ from continuo.http import cabecalho, corpo_texto, responder
 log = logging.getLogger(__name__)
 
 CABECALHO_SESSAO = "x-continuo-sessao"
+# Abaixo dos 28 segundos desta Lambda, para que uma compra demorada vire uma resposta ao agente.
+# Sem repetição automática: consultar de novo já devolve o estado da compra em andamento.
+ESPERA_POR_COMPRAS = Config(connect_timeout=2, read_timeout=22, retries={"total_max_attempts": 1})
 VERSOES = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 
@@ -99,7 +103,7 @@ class ServidorMCP:
 def _servidor() -> ServidorMCP:
     return ServidorMCP(
         Sessoes(boto3.resource("dynamodb").Table(os.environ["TABELA_SESSOES"])),
-        ComprasViaLambda(os.environ["FUNCAO_COMPRAS"], boto3.client("lambda")),
+        ComprasViaLambda(os.environ["FUNCAO_COMPRAS"], boto3.client("lambda", config=ESPERA_POR_COMPRAS)),
     )
 
 

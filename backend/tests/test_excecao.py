@@ -1,5 +1,5 @@
 import pytest
-from ambiente import ALFA_A, CICLO, LAB_A, MANDATO
+from ambiente import ALFA_A, BETA_B, CICLO, LAB_A, MANDATO
 
 from continuo.compras.modelos import Motivo
 
@@ -106,3 +106,32 @@ def test_limite_por_compra_volta_a_valer_no_ciclo_seguinte(amb, excecao):
     amb.servico.executar_aprovacao(excecao)
     amb.relogio.avancar(days=25)
     assert amb.comprar(ciclo="2027-02")["motivo"] == Motivo.ACIMA_DO_LIMITE
+
+
+@pytest.mark.parametrize("operacao", ["listar_opcoes", "devolver_ao_usuario"])
+@pytest.mark.parametrize(
+    ("contadores", "motivo"),
+    [
+        ({"totalGastoCentavos": 53000}, Motivo.LIMITE_TOTAL_ATINGIDO),
+        ({"quantidadeCompras": 12}, Motivo.NUMERO_DE_COMPRAS_ATINGIDO),
+    ],
+)
+def test_mandato_todo_usado_avisa_o_paciente(amb, operacao, contadores, motivo):
+    amb.gravar_mandato(contadores=contadores)
+    for _ in range(2):
+        resultado = amb.executar(operacao, motivo="x")
+        assert (resultado["motivo"], resultado["encerraCiclo"]) == (motivo, True)
+    (aviso,) = amb.excecoes()
+    assert (aviso["tipo"], aviso["situacao"], aviso["excecaoId"]) == (
+        "NOVO_MANDATO", "PENDENTE", resultado["excecaoId"]
+    )
+    assert amb.servico.executar_aprovacao(aviso["excecaoId"])["motivo"] == Motivo.APROVACAO_INVALIDA
+    assert amb.nada_foi_pago
+
+
+def test_opcao_mais_barata_ainda_pode_caber_no_saldo(amb):
+    amb.gravar_mandato(contadores={"totalGastoCentavos": 50000})
+    recusada = amb.comprar(BETA_B)  # R$ 43, e restam R$ 40
+    assert (recusada["motivo"], "encerraCiclo" in recusada) == (Motivo.LIMITE_TOTAL_ATINGIDO, False)
+    assert not amb.excecoes()
+    assert amb.comprar(ALFA_A)["situacao"] == "CONFIRMADA"
