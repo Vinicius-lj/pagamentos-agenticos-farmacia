@@ -1,0 +1,11 @@
+{
+  "farmacia-alfa": {
+    "losartana-50mg-30cp-lab-a": {"disponivel": true, "precoCentavos": 3200, "freteCentavos": 600, "prazoEntregaDias": 5},
+    "losartana-50mg-30cp-lab-b": {"disponivel": true, "precoCentavos": 2900, "freteCentavos": 600, "prazoEntregaDias": 5},
+    "losartana-100mg-30cp-lab-a": {"disponivel": true, "precoCentavos": 3900, "freteCentavos": 600, "prazoEntregaDias": 2}
+  },
+  "farmacia-beta": {
+    "losartana-50mg-30cp-lab-a": {"disponivel": false, "precoCentavos": 3300, "freteCentavos": 900, "prazoEntregaDias": 1},
+    "losartana-50mg-30cp-lab-b": {"disponivel": true, "precoCentavos": 3400, "freteCentavos": 900, "prazoEntregaDias": 1}
+  }
+}

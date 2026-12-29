@@ -1,2 +1,4 @@
 -r requirements.txt
+-r requirements-agente.txt
+moto[dynamodb]>=5.2,<6
 pytest>=8,<9
