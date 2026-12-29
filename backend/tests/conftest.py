@@ -16,3 +16,15 @@ def tabela(monkeypatch):
             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
+
+
+@pytest.fixture
+def amb(monkeypatch):
+    """Serviço de Compras completo, com farmácias, mandatos e testnet simulada."""
+    from ambiente import Ambiente
+
+    for nome in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        monkeypatch.setenv(nome, "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    with mock_aws():
+        yield Ambiente()
