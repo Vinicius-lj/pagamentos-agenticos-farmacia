@@ -6,13 +6,13 @@ O plano de saúde oferece o Contínuo como benefício aos seus pacientes crônic
 
 **Frontend:** `https://main.<appId>.amplifyapp.com` *(preencher após o deploy)*
 
-> **Situação atual:** este documento descreve o planejado. Hoje o repositório contém a estrutura inicial, uma rota de saúde e o CI. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
+> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3), que usam um Serviço de Compras **simulado** até a frente 2 ficar pronta. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
 
 ## Sumário
 
 1. [Problema, cliente e proposta](#1-problema-cliente-e-proposta)
 2. [Arquitetura](#2-arquitetura)
-3. [Protocolos e pagamento](#3-protocolos-e-pagamento)
+3. [Protocolo e pagamento](#3-protocolo-e-pagamento)
 4. [Modelo de confiança](#4-modelo-de-confiança)
 5. [Registros de decisão](#5-registros-de-decisão)
 6. [Cenários e casos de falha](#6-cenários-e-casos-de-falha)
@@ -44,7 +44,7 @@ Um estudo de 2016 estimou em [30,8%](https://revistas.usp.br/rsp/es/article/view
 
 - A operadora paga uma **mensalidade por paciente ativo**.
 - O paciente **não paga pelo aplicativo**. Ele paga o remédio, dentro do limite que autorizou.
-- As farmácias **não pagam comisão**. Assim, o agente não tem incentivo para favorecer uma loja.
+- As farmácias **não pagam comissão**. Assim, o agente não tem incentivo para favorecer uma loja.
 
 ### Por que um agente
 
@@ -90,6 +90,7 @@ flowchart LR
     COM[Serviço de Compras<br/>Lambda]
     REC[Reconciliador<br/>Lambda]
     KMSM[KMS<br/>chave dos mandatos]
+    KMSA[KMS<br/>chaves AP2 da compra]
     KMSC[KMS<br/>chave da carteira]
     DB[(DynamoDB)]
     NOT[Notificações<br/>Lambda + SES]
@@ -97,7 +98,6 @@ flowchart LR
     FB[API Farmácia Beta<br/>Lambda]
   end
 
-  FAC[Facilitador x402]
   NET[(Base Sepolia<br/>testnet)]
 
   U --> FE
@@ -117,13 +117,11 @@ flowchart LR
   AG -->|MCP| MCP
   MCP --> COM
   COM --> DB
-  COM --> KMSM
-  COM -->|assina pagamento| KMSC
-  COM -->|oferta e pedido x402| FA
-  COM -->|oferta e pedido x402| FB
-  FA --> FAC
-  FB --> FAC
-  FAC --> NET
+  COM -->|fecha os mandatos| KMSA
+  COM -->|assina o pagamento| KMSC
+  COM -->|envia o pagamento| NET
+  COM -->|oferta e pedido| FA
+  COM -->|oferta e pedido| FB
   SCH --> REC
   REC -->|consulta o pedido| FA
   REC -->|consulta o pedido| FB
@@ -142,26 +140,27 @@ O agente nunca acessa diretamente as farmácias, o banco, as chaves ou a testnet
 | **Frontend (Amplify Hosting)** | Telas do paciente e painel da operadora, publicados como site estático com HTTPS. |
 | **Cognito** | Login sem autocadastro e com MFA. Os grupos `paciente` e `operadora` separam os acessos. |
 | **API Gateway** | Entrada do backend. Valida o token do Cognito e aceita chamadas de navegador apenas do domínio do Amplify. |
-| **Serviço de Mandatos** | Cria, assina e revoga mandatos, e cria ou remove o agendamento. |
+| **Serviço de Mandatos** | Cria, assina e revoga os mandatos abertos, e cria ou remove o agendamento. |
 | **EventBridge Scheduler** | Dispara os ciclos, as novas consultas e a reconciliação. |
 | **Iniciador do ciclo** | Inicia o agente com uma sessão vinculada a um único mandato e ciclo. |
 | **Agente Comprador** | Único agente. Decide entre comprar, esperar ou devolver a decisão ao paciente. |
 | **Servidor MCP** | Expõe ao agente um conjunto restrito de ferramentas. |
-| **Serviço de Compras** | Consulta ofertas, aplica as regras, reserva saldo, paga e atualiza o estoque. |
+| **Serviço de Compras** | Consulta ofertas, aplica as regras, reserva saldo, fecha os mandatos, paga e atualiza o estoque. |
 | **Reconciliador** | Descobre o resultado de pagamentos sem confirmação antes de qualquer nova tentativa. |
-| **APIs das farmácias** | Vendedores de referência: informam a oferta, cobram por x402 e devolvem o comprovante. |
+| **APIs das farmácias** | Vendedores de referência: informam a oferta, recebem o pedido e devolvem o comprovante. |
 | **Indicadores agregados** | Calcula o KPI para a operadora, sem dados individuais. |
 | **Notificações** | Avisa o paciente. O e-mail não cita o remédio, que só aparece após o login. |
 
 ### API das farmácias
 
-As farmácias são APIs comuns, sem agente e sem LLM.
+As farmácias são APIs comuns, sem agente e sem LLM. Elas não precisam conhecer o AP2 nem consultar a testnet.
 
-| Rota | O que faz |
-|---|---|
-| `GET /ofertas/{sku}` | Informa disponibilidade, preço, frete e prazo. |
-| `POST /pedidos` | Sem pagamento, responde `402` com as condições. Com pagamento válido, confirma o pedido. |
-| `GET /pedidos/{referencia}` | Informa a situação do pedido e devolve o comprovante. |
+| Rota | Acesso | O que faz |
+|---|---|---|
+| `GET /ofertas/{sku}` | Público | Informa disponibilidade, preço, frete e prazo. |
+| `POST /pedidos` | Plataforma | Cria o pedido a partir da oferta e informa o total. |
+| `POST /pedidos/{referencia}/pagamento` | Plataforma | Recebe o aviso de pagamento, confirma o pedido e devolve o comprovante. |
+| `GET /pedidos/{referencia}` | Plataforma | Informa a situação do pedido e devolve o comprovante. |
 
 Exemplo de oferta:
 
@@ -177,7 +176,14 @@ Exemplo de oferta:
 }
 ```
 
-A farmácia confere se o pagamento corresponde à oferta e ao pedido antes de confirmá-lo. A `referencia` é única por mandato e ciclo: repeti-la devolve o mesmo pedido. A farmácia recebe apenas os dados necessários para a entrega fictícia.
+A `referencia` é única por mandato e ciclo: repeti-la devolve o mesmo pedido. O aviso de pagamento informa a oferta e a transação, e é recusado se a oferta não for a do pedido. A farmácia recebe apenas os dados necessários para a entrega fictícia.
+
+A farmácia **confia no aviso da plataforma**, sem conferir a testnet. Por isso, as rotas de pedido só aceitam chamadas assinadas com IAM pelo Serviço de Compras.
+
+| Situação do pedido | Significado |
+|---|---|
+| `AGUARDANDO_PAGAMENTO` | Criado, ainda sem aviso de pagamento. Pode trocar de oferta. |
+| `CONFIRMADO` | Pago, com código, previsão de entrega e transação. Não muda mais. |
 
 Uma resposta fora do formato, ou a falta de resposta, é tratada como indisponível.
 
@@ -200,90 +206,142 @@ O mandato e o ciclo vêm da sessão, e não de argumentos do modelo. Nenhuma fer
 | `backend/` | Código Python das Lambdas em `src/continuo` e testes em `tests`. |
 | `frontend/` | Aplicação React com Vite e TypeScript. |
 | `infra/` | Infraestrutura em AWS CDK com TypeScript. |
+| `scripts/` | Empacotamento do agente, avaliação das decisões e ajustes para a demo. |
 | `.github/workflows/` | Integração contínua. |
+
+### Combinados entre as frentes
+
+O arquivo [`contratos.py`](backend/src/continuo/contratos.py) define o que uma frente espera da outra:
+
+- **Frente 1 → 3:** chama a função do iniciador, de forma assíncrona, com `mandateId`, `ciclo` e, se houver, a `mensagem` do paciente.
+- **Frente 3 → 2:** o servidor MCP chama a Lambda do Serviço de Compras com `operacao`, `sessao` e `argumentos`. No CDK, basta informá-la em `compras`, no construct `AgenteEFarmacias`, para substituir a simulada.
+- **Frente 2 → 3:** usa `farmacias/cliente.py` para consultar ofertas, criar pedidos e informar pagamentos. A `referencia`, o *nonce* e a conversão para USDC vêm das funções de `contratos.py`.
+- **Frente 2, na reconciliação:** `rede.py` procura na testnet um pagamento sem confirmação.
+- **Frente 1 → 2:** entrega o mandato aberto assinado. A frente 2 o verifica e gera os mandatos fechados.
 
 ### Dados no DynamoDB
 
 | Tabela | Conteúdo |
 |---|---|
-| `Mandatos` | Documento assinado, situação, total gasto e quantidade de compras. |
+| `Mandatos` | Mandatos abertos assinados, regras próprias do Contínuo, situação, total gasto e quantidade de compras. |
 | `Produtos` | Características usadas para verificar a equivalência. |
 | `Farmacias` | Lojas autorizadas e o endereço de recebimento de cada uma. |
 | `Estoques` | Quantidade estimada em casa e consumo diário informado pelo paciente. |
-| `Compras` | Uma compra por mandato e ciclo, com situação, transação e comprovante. |
+| `Compras` | Uma compra por mandato e ciclo, com situação, mandatos fechados, recibos, transação e comprovante. |
 | `Excecoes` | Decisões pendentes do paciente. |
 | `Eventos` | Histórico de cada tarefa, usado na auditoria. |
+| `Sessoes` | Liga um token temporário do agente a um único mandato e ciclo. |
+| `FarmaciaAlfa` e `FarmaciaBeta` | Ofertas e pedidos de cada farmácia de referência. |
 
 ---
 
-## 3. Protocolos e pagamento
+## 3. Protocolo e pagamento
 
 | Protocolo | Usamos? | Justificativa |
 |---|---|---|
-| **AP2** | Sim, em estilo adaptado | O paciente autoriza antes e não está presente na compra. Os mandatos registram o que foi delegado. |
-| **x402** | Sim | A farmácia cobra na própria chamada HTTP, e o pagamento é liquidado em testnet. |
+| **AP2 v0.2** | Sim, é o protocolo principal | O paciente autoriza antes e não está presente na compra. Os mandatos registram e permitem verificar o que foi delegado. |
 | **MCP** | Sim, como complemento | Define o conjunto de ferramentas que o agente pode usar. |
 | **UCP** | Não | Integra o agente ao checkout de lojas. Nossas farmácias de referência têm uma API própria e simples. |
 | **A2A** | Não | Há apenas um agente. |
 
-O AP2 responde **"isto foi autorizado?"**. O x402 responde **"isto foi pago?"**.
+O AP2 responde **"isto foi autorizado?"**. Ele não movimenta dinheiro e aceita qualquer meio de pagamento. No MVP, o meio é uma transferência de USDC de teste.
 
-### Mandatos
+### Papéis do AP2
 
-1. **Mandato aberto:** assinado com o paciente presente. Define produto, farmácias, limites, recorrência e validade.
-2. **Checkout Mandate:** gerado pelo backend a cada compra, com produto, farmácia e preço exatos. Aponta para o mandato aberto.
-3. **Payment Mandate:** autoriza o pagamento exato daquele checkout e indica que o paciente não estava presente.
+A [especificação](https://github.com/google-agentic-commerce/AP2/blob/main/docs/ap2/specification.md) permite que uma entidade acumule papéis e que um papel delegue suas responsabilidades. É isso que mantém a farmácia simples:
 
-**Diferença em relação ao AP2:** a farmácia informa o preço, mas não assina o checkout. Quem assina é a plataforma. Por isso descrevemos os mandatos como "no estilo AP2", e não como uma implementação completa.
+| Papel no AP2 | Quem exerce no Contínuo |
+|---|---|
+| **Trusted Surface** | Tela de autorização, preenchida pelo backend e confirmada com MFA. |
+| **Shopping Agent** | Agente Comprador, que escolhe, e Serviço de Compras, que fecha os mandatos em código. |
+| **Merchant** | Farmácia. Ela define preço, estoque e entrega, e **delega à plataforma** a assinatura do checkout, a verificação do mandato e a emissão do recibo. |
+| **Credential Provider** e **Merchant Payment Processor** | Serviço de Compras, que verifica o Payment Mandate antes de liberar o pagamento. |
 
-### Exemplo de mandato aberto
+Seguimos o modelo *Trusted Agent Provider*: a plataforma assina o mandato aberto somente depois do consentimento do paciente.
 
-Formato interno simplificado:
+### Mandatos e recibos
+
+| Documento | Quando | O que registra | Quem assina |
+|---|---|---|---|
+| **Checkout Mandate aberto** | Na autorização | Produtos aceitos e farmácias permitidas | Plataforma, após o consentimento |
+| **Payment Mandate aberto** | Na autorização | Limite por compra, limite total, recorrência e farmácias que podem receber | Plataforma, após o consentimento |
+| **Checkout** | A cada compra | Produto, farmácia e preço exatos | Plataforma, em nome da farmácia |
+| **Checkout Mandate fechado** | A cada compra | Autoriza aquele checkout | Chave do agente |
+| **Payment Mandate fechado** | A cada compra | Autoriza aquele pagamento | Chave do agente |
+| **Recibos** | Após o resultado | Sucesso ou erro do checkout e do pagamento, com a transação | Plataforma, nos papéis delegados |
+
+Os mandatos abertos trazem a chave pública do agente, e só ela pode fechá-los. O modelo não tem acesso a essa chave: o Serviço de Compras a usa depois de conferir todas as regras. Os mandatos usam o formato SD-JWT.
+
+### Exemplo de Payment Mandate aberto
+
+Conteúdo antes da assinatura:
 
 ```json
 {
-  "mandateId": "7f0c6c1e-5b0e-4d53-9a43-0d6f3f1f9a11",
-  "userId": "usr_001",
-  "restricoes": {
-    "principioAtivo": "losartana potassica",
-    "dosagemMg": 50,
-    "forma": "comprimido",
-    "quantidade": 30,
-    "aceitaGenerico": true,
-    "farmacias": ["farmacia-alfa", "farmacia-beta"],
-    "maxPorCompraCentavos": 4500,
-    "maxTotalCentavos": 54000,
-    "intervaloMinimoDias": 25,
-    "maxCompras": 12
-  },
-  "preferencia": "Prefiro o mesmo laboratório, mas troco se a diferença for grande.",
-  "validoDe": "2027-01-04T00:00:00Z",
-  "validoAte": "2028-01-04T00:00:00Z"
+  "vct": "mandate.payment.open.1",
+  "constraints": [
+    { "type": "payment.reference", "conditional_transaction_id": "<hash do Checkout Mandate aberto>" },
+    {
+      "type": "payment.allowed_payees",
+      "allowed": [
+        { "id": "farmacia-alfa", "name": "Farmácia Alfa" },
+        { "id": "farmacia-beta", "name": "Farmácia Beta" }
+      ]
+    },
+    { "type": "payment.amount_range", "currency": "BRL", "max": 4500 },
+    { "type": "payment.agent_recurrence", "frequency": "MONTHLY", "max_occurrences": 12 },
+    { "type": "payment.budget", "currency": "BRL", "max": 540.00 }
+  ],
+  "payment_instrument": { "id": "carteira-demo", "type": "usdc-base-sepolia" },
+  "cnf": { "jwk": { "kty": "EC", "crv": "P-256", "x": "...", "y": "..." } },
+  "iat": 1799020800,
+  "exp": 1830556800
 }
 ```
 
-A `preferencia` orienta a escolha do agente, mas não amplia nenhuma restrição.
+**Atenção às unidades:** `amount_range` usa centavos, e `budget` usa reais. É assim que o SDK oficial calcula.
+
+### O que fica fora do mandato AP2
+
+O AP2 não tem campos para tudo de que precisamos. Estas regras ficam na tabela `Mandatos`, são mostradas ao paciente na autorização e são aplicadas pelo backend:
+
+- **Equivalência:** princípio ativo, dosagem, forma, quantidade e aceitação de genérico. O Checkout Mandate recebe a lista de produtos que atendem a esses critérios na data da autorização.
+- **Intervalo mínimo de 25 dias:** o SDK oficial confere o número de usos e o total gasto, mas não a frequência.
+- **Preferência do paciente:** "Prefiro o mesmo laboratório, mas troco se a diferença for grande". Orienta a escolha do agente, sem ampliar nenhuma restrição.
+
+### SDK
+
+O SDK oficial em Python assina e verifica os mandatos. Deve ser instalado do repositório oficial, em uma versão fixa. **O pacote `ap2` do PyPI não é o oficial.**
+
+```
+ap2 @ git+https://github.com/google-agentic-commerce/AP2@e1ea56db72a6385bce3e5c1112b3a56ce60acb43
+```
+
+A dependência ainda não foi incluída no projeto. As frentes 1 e 2 precisam ligar a assinatura do SDK às chaves do KMS.
 
 ### Pagamento em testnet
 
 - **Rede e ativo:** USDC de teste na Base Sepolia, sem valor financeiro.
-- **Conversão fixa de demonstração:** R$ 1,00 = 0,01 USDC de teste. Não é uma cotação. Serve para manter os valores pequenos.
-- **Quem envia:** uma carteira de teste da plataforma, que representa o saldo dos pacientes no MVP.
+- **Conversão fixa de demonstração:** R$ 1,00 = 0,001 USDC de teste (R$ 200,00 = 0,20 USDC). Não é uma cotação. Serve para manter os valores pequenos.
+- **Quem envia:** uma carteira de teste da plataforma, que representa o saldo dos pacientes no MVP. Ela também precisa de ETH de teste para a taxa da rede.
 - **Quem recebe:** o endereço da farmácia, cadastrado previamente no backend.
 
 Fluxo de uma compra:
 
-1. O backend envia o pedido, e a farmácia responde `402` com valor, ativo, rede e destinatário.
-2. O backend compara esses dados com o Checkout Mandate e com o cadastro da farmácia. Qualquer diferença interrompe a compra.
-3. O backend assina a autorização de pagamento e repete o pedido.
-4. A farmácia valida o pagamento, e o facilitador o liquida na testnet.
-5. A farmácia devolve o código do pedido e o identificador da transação, que ficam vinculados à tarefa.
+1. O Serviço de Compras cria o pedido na farmácia e compara o total com a oferta escolhida. Qualquer diferença interrompe a compra.
+2. Ele assina o checkout em nome da farmácia, fecha os dois mandatos com a chave do agente e verifica a cadeia completa.
+3. Ele prepara a transferência com `transferWithAuthorization`, a função do contrato do USDC que usa um *nonce* próprio e uma validade curta, e grava a compra como `PAGAMENTO_PENDENTE` **antes** de enviar.
+4. Ele assina com a carteira, envia a transação à testnet e espera a confirmação.
+5. Ele avisa a farmácia, que devolve o código do pedido.
+6. Os recibos, a transação e o código ficam vinculados à tarefa, e o paciente recebe o comprovante.
+
+As transações saem de uma única carteira e são enviadas **uma de cada vez**, para que não disputem a mesma posição na fila da rede.
 
 Nenhum dado de saúde ou identificação do paciente vai para a blockchain.
 
 **Evidência da transação:** *(preencher com o link do explorador da testnet e o ID da tarefa)*
 
-Em produção, o paciente pagaria em reais por um meio comum, como Pix ou cartão. A testnet demonstra o fluxo de autorização e liquidação.
+Em produção, o paciente pagaria em reais por um meio comum, como Pix ou cartão, e a farmácia receberia em reais. Os mandatos continuariam os mesmos, com outro `payment_instrument`.
 
 ---
 
@@ -303,35 +361,38 @@ Em produção, o paciente pagaria em reais por um meio comum, como Pix ou cartã
 
 ### Assinatura e custódia
 
-- **Mandatos:** o paciente revisa os dados em uma tela preenchida pelo backend, sem texto gerado pelo modelo, e confirma com MFA. Só então o documento é assinado com uma chave do KMS.
+- **Mandatos abertos:** o paciente revisa os dados em uma tela preenchida pelo backend, sem texto gerado pelo modelo, e confirma com MFA. Só então os documentos são assinados com uma chave do KMS, usada apenas pelo Serviço de Mandatos.
+- **Mandatos fechados e checkout:** usam duas outras chaves do KMS, a do agente e a que representa as farmácias. Somente o Serviço de Compras pode usá-las.
 - **Carteira de teste:** a chave privada fica no KMS e não pode ser exportada. Somente o Serviço de Compras tem permissão para assinar com ela.
-- **Agente:** não tem permissão para usar nenhuma das duas chaves.
+- **Agente:** o modelo e o seu ambiente não têm permissão para usar nenhuma dessas chaves.
 
 ### Verificações antes do pagamento
 
 Quando o agente propõe uma compra, o backend busca novamente todos os dados e verifica:
 
-1. A assinatura do mandato é válida.
+1. As assinaturas dos mandatos abertos são válidas.
 2. O mandato está ativo e dentro da validade.
 3. A farmácia está na lista autorizada.
 4. Princípio ativo, dosagem, forma e quantidade são iguais aos autorizados, e a regra de genérico é respeitada.
 5. O produto não exige retenção de receita.
 6. A oferta continua válida e disponível, e preço mais frete cabem no limite por compra.
-7. Valor, ativo, rede e destinatário da cobrança são os esperados.
+7. O total do pedido é igual ao da oferta, e o destinatário é o endereço cadastrado da farmácia.
 8. O ciclo ainda não tem compra, o intervalo mínimo foi respeitado, e o total e o número de compras continuam dentro do limite.
 
 A etapa 8 e a reserva do saldo acontecem em **uma única transação** do DynamoDB, que também confere se o mandato continua ativo. Duas execuções simultâneas não gastam o mesmo saldo.
+
+Depois de fechados, os mandatos são verificados com o SDK do AP2 contra as restrições dos mandatos abertos. Só então a carteira assina o pagamento.
 
 ### Sem pagamento duplicado
 
 A chave `mandateId#ciclo` identifica a compra. Dela também é derivado o *nonce* da autorização de pagamento, que o contrato do USDC aceita **uma única vez**. São duas proteções independentes: uma no banco e outra na própria rede.
 
-Se a confirmação se perder, a compra fica como `PAGAMENTO_INCERTO`, com o saldo reservado. O Reconciliador consulta a farmácia e a testnet:
+Se a confirmação se perder, a compra fica como `PAGAMENTO_INCERTO`, com o saldo reservado. O Reconciliador consulta a testnet, pelo *nonce*, e a farmácia:
 
 | O que encontrou | O que faz |
 |---|---|
 | Pedido confirmado e pagamento liquidado | Recupera o comprovante e conclui a compra. |
-| Pagamento liquidado, mas sem pedido confirmado | **Não paga de novo.** Abre uma pendência com o comprovante da transação. |
+| Pagamento liquidado, mas sem pedido confirmado | **Não paga de novo.** Repete o aviso à farmácia. Se ela recusar, abre uma pendência com o comprovante da transação. |
 | Pagamento não encontrado, com autorização ainda válida | Aguarda, ou reenvia a **mesma** autorização. |
 | Pagamento não encontrado, com autorização vencida | Libera a reserva e permite nova tentativa, com o mesmo *nonce*. |
 
@@ -364,10 +425,10 @@ Todos os registros usam o mesmo `taskId`:
 
 | Pergunta | Registro |
 |---|---|
-| O que foi autorizado? | Mandato aberto assinado ou aprovação da exceção |
+| O que foi autorizado? | Mandatos abertos assinados ou aprovação da exceção |
 | Por que o agente escolheu essa opção? | Contexto, ofertas consideradas e justificativa |
-| O que foi pago? | Checkout Mandate, Payment Mandate e transação na testnet |
-| O que foi entregue? | Código do pedido, comprovante e situação da entrega fictícia |
+| O que foi pago? | Mandatos fechados, Payment Receipt e transação na testnet |
+| O que foi entregue? | Código do pedido, Checkout Receipt e situação da entrega fictícia |
 | Onde falhou? | Sequência de eventos, com horário e resultado de cada etapa |
 
 ---
@@ -378,19 +439,19 @@ Todos os registros usam o mesmo `taskId`:
 
 - **Contexto:** o foco é Buyer, mas a demonstração precisa de um vendedor que receba, entregue e comprove.
 - **Decisão:** criar farmácias de referência com oferta, pedido e comprovante, sem agente e sem A2A.
-- **Consequências:** a complexidade fica no comprador. Em troca, não há negociação, e novas lojas são cadastradas no backend.
+- **Consequências:** a complexidade fica no comprador, e uma farmácia pequena participa com uma API simples. Em troca, não há negociação, novas lojas são cadastradas no backend, e a farmácia confia no aviso de pagamento da plataforma.
 
-### ADR-002: AP2 para autorizar e x402 para pagar
+### ADR-002: AP2 como único protocolo de compra
 
-- **Contexto:** precisamos provar a autorização dada antes da compra e concluir uma transação em testnet.
-- **Alternativas:** cartão simulado, que não gera transação em testnet; somente x402, que não registra o que o paciente delegou.
-- **Decisão:** usar mandatos no estilo AP2 e liquidar com x402.
-- **Consequências:** autorização e pagamento ficam vinculados e verificáveis. Em troca, há dois protocolos para manter e dependência de um facilitador externo.
+- **Contexto:** o paciente não está presente na compra. Precisamos provar o que ele autorizou e concluir uma transação em testnet.
+- **Alternativas:** x402, que não registra o que o paciente delegou e exigiria que cada farmácia implementasse a cobrança em cripto; AP2 com x402, que mantém essa barreira; cartão simulado, que não gera transação em testnet.
+- **Decisão:** usar AP2 para autorizar e pagar com uma transferência direta de USDC de teste, feita pela plataforma.
+- **Consequências:** a farmácia não lida com mandatos nem cripto, e o meio de pagamento pode ser trocado por Pix ou cartão. Em troca, a plataforma concentra os papéis do AP2, paga a taxa da rede e precisa tratar o envio e a confirmação das transações.
 
 ### ADR-003: chaves no KMS, fora do alcance do agente
 
 - **Contexto:** a compra acontece sem o usuário, e o modelo pode ser manipulado.
-- **Decisão:** manter chaves separadas para mandatos e carteira, com uso restrito aos serviços do backend.
+- **Decisão:** manter chaves separadas para os mandatos abertos, as assinaturas de cada compra e a carteira, com uso restrito aos serviços do backend.
 - **Consequências:** o agente não consegue assinar nem pagar. Em troca, o paciente precisa confiar na plataforma, pois as chaves não são dele.
 
 ### ADR-004: equivalência verificada em código
@@ -428,7 +489,7 @@ Todos os registros usam o mesmo `taskId`:
 1. O paciente cadastra o remédio, define os limites e assina o mandato com MFA.
 2. O EventBridge dispara o ciclo antes de o estoque acabar.
 3. O agente consulta o contexto e as ofertas permitidas, e propõe uma compra.
-4. O backend refaz as verificações, reserva o saldo e gera os mandatos.
+4. O backend refaz as verificações, reserva o saldo, cria o pedido e fecha os mandatos.
 5. O pagamento é confirmado na testnet, e a farmácia devolve o comprovante.
 6. Quando a entrega fictícia é confirmada, o estoque aumenta e a data do próximo ciclo é recalculada.
 7. O paciente vê o recibo e o motivo da escolha.
@@ -448,9 +509,9 @@ Para mostrar a mudança de contexto, a demo repete a decisão com as mesmas ofer
 
 ### Cenário 3: confirmação perdida
 
-1. O pagamento é enviado, e a resposta da farmácia é interrompida de propósito.
+1. O pagamento é enviado, e a resposta da farmácia ao aviso é interrompida de propósito.
 2. A compra fica como `PAGAMENTO_INCERTO`.
-3. O Reconciliador consulta a farmácia e a testnet antes de qualquer nova tentativa.
+3. O Reconciliador consulta a testnet e a farmácia antes de qualquer nova tentativa.
 4. O comprovante é recuperado, e há uma única transação na testnet.
 
 **Evidência:** *(preencher)*
@@ -467,12 +528,12 @@ Para mostrar a mudança de contexto, a demo repete a decisão com as mesmas ofer
 | F6 | Pagamento recusado | A reserva é desfeita, e o paciente é avisado. |
 | F7 | Agente manipulado tenta uma opção não permitida | O backend rejeita a proposta. |
 | F8 | Produto exige retenção de receita | Bloqueado antes do pagamento. |
-| F9 | Cobrança com valor ou destinatário diferente | Bloqueada antes da assinatura. |
+| F9 | Pedido com valor diferente do da oferta | Bloqueado antes da assinatura. |
 | F10 | Operadora tenta acessar dados de um paciente | Acesso negado. |
 
 ### Aprovação de uma exceção
 
-O paciente vê o produto, a farmácia e o valor exatos e confirma com MFA. O backend cria um mandato de uso único para aquela compra, sem alterar o original. Se o preço mudar, é preciso aprovar de novo. A exceção usa a mesma chave de ciclo, o que impede duas compras no mesmo período.
+O paciente vê o produto, a farmácia e o valor exatos e confirma com MFA. O backend cria mandatos já fechados, no modo *Human Present* do AP2, válidos só para aquela compra e sem alterar os originais. Se o preço mudar, é preciso aprovar de novo. A exceção usa a mesma chave de ciclo, o que impede duas compras no mesmo período.
 
 ---
 
@@ -524,21 +585,26 @@ O MVP mede dias sem remédio, e **não comprova redução de internações**. Es
 - Node.js 22.22.2 ou mais recente da linha 22, e Python 3.12
 - AWS CDK v2, instalado pelo `npm ci` em `infra/`
 - Remetente verificado no Amazon SES; no modo sandbox, também os destinatários
-- USDC de teste na Base Sepolia para a carteira de demonstração
+- USDC e ETH de teste na Base Sepolia para a carteira de demonstração
+- Um endereço de teste para cada farmácia, que só recebe
 
 ### Passos
 
-> Comandos planejados. Os scripts `npm run deploy` e os da pasta `scripts/` ainda serão criados.
+> Ainda não testados em uma conta AWS. O `npm run deploy`, o `popular_dados.py` e o `criar_usuario_demo.py` ainda serão criados.
 
 ```bash
 git clone https://github.com/Vinicius-lj/pagamentos-agenticos-farmacia.git
 cd pagamentos-agenticos-farmacia
 
+# Pacote do agente
+python scripts/empacotar_agente.py
+
 # Backend, Cognito e aplicação do Amplify
 cd infra
 npm ci
 npx cdk bootstrap aws://<ACCOUNT_ID>/us-east-1
-npx cdk deploy --all
+npx cdk deploy --all \
+  -c modeloAgente=<ID_DO_MODELO_NO_BEDROCK>
 
 # Frontend: gera o build e envia a pasta dist ao Amplify
 cd ../frontend
@@ -546,7 +612,7 @@ npm ci
 npm run build
 npm run deploy
 
-# Dados de demonstração
+# Dados de demonstração, incluindo o endereço de teste de cada farmácia
 cd ..
 python scripts/popular_dados.py
 python scripts/criar_usuario_demo.py --email <email> --grupo paciente
@@ -578,24 +644,33 @@ cd ../frontend
 npm test
 ```
 
-Testes planejados para as regras críticas. Por enquanto, o backend tem apenas `test_saude.py`.
+**Prontos:** `test_farmacias.py`, `test_rede.py`, `test_contexto.py`, `test_ferramentas_mcp.py` e `test_agente.py`. Os demais estão planejados.
 
 | Arquivo | O que verifica |
 |---|---|
-| `test_mandato.py` | Assinatura, adulteração, validade e revogação. |
+| `test_agente.py` | O ciclo completo com um modelo roteirizado: uma só decisão, falhas e laços. |
+| `test_mandato.py` | Assinatura, adulteração, validade e revogação dos mandatos abertos. |
+| `test_mandatos_fechados.py` | Mandato fechado fora das restrições, com outra chave ou de outro checkout é recusado. |
 | `test_equivalencia.py` | Princípio ativo, dosagem, forma, quantidade, genérico e retenção de receita. |
 | `test_limites.py` | Limite por compra, limite total, intervalo e número de compras. |
 | `test_nao_duplicidade.py` | Chamadas repetidas e simultâneas geram um único pagamento. |
-| `test_pagamento_x402.py` | Valor, ativo, rede e destinatário da cobrança, e recusa. |
+| `test_pagamento.py` | Valor, ativo, rede e destinatário da transferência, e recusa. |
+| `test_rede.py` | Conversão para USDC e busca de um pagamento na testnet. |
 | `test_reconciliacao.py` | Cada resultado possível após a perda da confirmação. |
-| `test_farmacias.py` | Oferta, pedido repetido, pagamento de outra oferta e resposta inválida. |
+| `test_farmacias.py` | Oferta, pedido repetido, aviso de pagamento de outra oferta e falta de resposta. |
 | `test_ferramentas_mcp.py` | Nenhuma ferramenta aceita valor, destinatário ou mandato. |
 | `test_agente_manipulado.py` | Mensagens e propostas não ampliam as restrições. |
 | `test_contexto.py` | Espera recusada quando o estoque acabaria antes da entrega. |
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |
 | `test_privacidade.py` | Operadora vê apenas dados agregados e grupos com 10 pacientes ou mais. |
 
-A mudança de escolha do agente conforme o contexto será avaliada à parte, com casos repetidos, pois a resposta do modelo pode variar.
+A mudança de escolha do agente conforme o contexto é avaliada à parte, com o modelo real e casos repetidos, pois a resposta pode variar. Exige acesso ao Bedrock e gera custo:
+
+```bash
+python scripts/avaliar_agente.py --modelo <ID_DO_MODELO_NO_BEDROCK>
+```
+
+**Resultado:** *(preencher)*
 
 ### Integração contínua
 
@@ -620,18 +695,21 @@ O CI não acessa a conta AWS. O deploy é manual, inclusive no Amplify, para que
 
 - O pagamento usa ativos de teste e uma conversão fixa, sem relação com o câmbio.
 - Uma única carteira de teste representa todos os pacientes.
-- A plataforma, e não o paciente ou a farmácia, assina os mandatos.
+- A plataforma acumula quase todos os papéis do AP2. Ela assina os mandatos após o consentimento do paciente, e o checkout em nome da farmácia. Uma contestação real pediria chaves de partes independentes.
+- O mandato vale por até 12 meses, para cobrir a recorrência, enquanto o AP2 recomenda a menor validade possível. A revogação e os limites reduzem esse risco.
+- O AP2 define a recorrência só no Payment Mandate. O uso do mesmo Checkout Mandate aberto em várias compras é uma interpretação nossa, controlada pelo backend.
+- A farmácia confia no aviso de pagamento da plataforma, sem conferir a testnet.
 - O estoque em casa é estimado pelo consumo informado e pode divergir da realidade.
 - Farmácias e entregas são fictícias.
 - Os resultados do KPI virão de simulação, e não de pacientes reais.
-- A liquidação depende de um facilitador x402 externo.
+- O pagamento e a reconciliação dependem de um nó público da testnet.
 
 ### Com mais tempo
 
 - Piloto com uma operadora, para medir adesão e internações.
 - Pagamento em reais, com Pix ou cartão.
 - Assinatura com passkey do próprio paciente.
-- Ofertas assinadas pela farmácia.
+- Checkout assinado pela própria farmácia, nas que tiverem estrutura para isso.
 - Validação de receita digital.
 - Perfil de cuidador com mais de um paciente.
 
@@ -641,10 +719,10 @@ O CI não acessa a conta AWS. O deploy é manual, inclusive no Amplify, para que
 
 | Frente | Responsabilidades | Integrante |
 |---|---|---|
-| **1. Mandatos e infraestrutura** | CDK, Amplify, Cognito, API, chaves no KMS, agendamento e revogação | ... |
-| **2. Regras e pagamento** | Verificações, equivalência, limites, x402, não duplicidade e reconciliação | ... |
+| **1. Mandatos e infraestrutura** | CDK, Amplify, Cognito, API, chaves no KMS, mandatos abertos do AP2, agendamento e revogação | [@ecomphenrick](https://github.com/ecomphenrick) |
+| **2. Regras e pagamento** | Verificações, equivalência, limites, mandatos fechados do AP2, pagamento em testnet, não duplicidade e reconciliação | [@LeticiaAmeliaSchiavon](https://github.com/LeticiaAmeliaSchiavon) |
 | **3. Agente e integrações** | Agente, MCP, contexto de decisão e APIs das farmácias | [@Vinicius-lj](https://github.com/Vinicius-lj) |
-| **4. Frontend e indicadores** | Telas do paciente, painel da operadora, notificações e simulação do KPI | ... |
+| **4. Frontend e indicadores** | Telas do paciente, painel da operadora, notificações e simulação do KPI | [@cadudarmada](https://github.com/cadudarmada) |
 
 A análise de viabilidade é responsabilidade de todos.
 
