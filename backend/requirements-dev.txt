@@ -1,4 +1,7 @@
 -r requirements.txt
 -r requirements-agente.txt
+-r requirements-compras.txt
+eth-account>=0.13,<1
 moto[dynamodb]>=5.2,<6
-pytest>=8,<9
+# O SDK do AP2 exige exatamente esta versão.
+pytest==9.0.2

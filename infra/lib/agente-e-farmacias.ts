@@ -22,6 +22,8 @@ export interface AgenteEFarmaciasProps {
   codigo: Code;
   /** Serviço de Compras da frente 2. Sem ele, usa o simulado, que não paga nada. */
   compras?: IFunction;
+  /** Também consulta pedidos e repete o aviso de pagamento às farmácias. */
+  reconciliador?: IFunction;
 }
 
 /** Frente 3: farmácias de referência, servidor MCP e Agente Comprador. */
@@ -133,7 +135,7 @@ export class AgenteEFarmacias extends Construct {
     new CfnOutput(this, "FuncaoIniciador", { value: iniciador.functionName });
   }
 
-  private criarFarmacia(nome: string, id: string, { codigo, compras }: AgenteEFarmaciasProps) {
+  private criarFarmacia(nome: string, id: string, { codigo, compras, reconciliador }: AgenteEFarmaciasProps) {
     const tabela = this.criarTabela(`Farmacia${nome}`);
     const funcao = this.criarFuncao(
       `ApiFarmacia${nome}Funcao`,
@@ -159,6 +161,7 @@ export class AgenteEFarmacias extends Construct {
         authorizer: new HttpIamAuthorizer(),
       });
       if (compras) rota.grantInvoke(compras);
+      if (reconciliador) rota.grantInvoke(reconciliador);
     }
     new CfnOutput(this, `UrlFarmacia${nome}`, { value: api.apiEndpoint });
     new CfnOutput(this, `TabelaFarmacia${nome}`, { value: tabela.tableName });

@@ -1,0 +1,2 @@
+# SDK oficial do AP2, em versão fixa. O pacote `ap2` do PyPI não é o oficial.
+ap2 @ git+https://github.com/google-agentic-commerce/AP2@e1ea56db72a6385bce3e5c1112b3a56ce60acb43

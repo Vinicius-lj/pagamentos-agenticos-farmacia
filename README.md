@@ -6,7 +6,7 @@ O plano de saúde oferece o Contínuo como benefício aos seus pacientes crônic
 
 **Frontend:** `https://main.<appId>.amplifyapp.com` *(preencher após o deploy)*
 
-> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3), que usam um Serviço de Compras **simulado** até a frente 2 ficar pronta. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
+> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3) e o Serviço de Compras com o Reconciliador (frente 2), testados em conjunto com a rede simulada. O deploy ainda usa o Serviço de Compras **simulado**, até a frente 1 criar as tabelas e as chaves. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
 
 ## Sumário
 
@@ -217,7 +217,7 @@ O arquivo [`contratos.py`](backend/src/continuo/contratos.py) define o que uma f
 - **Frente 3 → 2:** o servidor MCP chama a Lambda do Serviço de Compras com `operacao`, `sessao` e `argumentos`. No CDK, basta informá-la em `compras`, no construct `AgenteEFarmacias`, para substituir a simulada.
 - **Frente 2 → 3:** usa `farmacias/cliente.py` para consultar ofertas, criar pedidos e informar pagamentos. A `referencia`, o *nonce* e a conversão para USDC vêm das funções de `contratos.py`.
 - **Frente 2, na reconciliação:** `rede.py` procura na testnet um pagamento sem confirmação.
-- **Frente 1 → 2:** entrega o mandato aberto assinado. A frente 2 o verifica e gera os mandatos fechados.
+- **Frente 1 → 2:** entrega o mandato aberto assinado. A frente 2 o verifica e gera os mandatos fechados. As funções de assinatura prontas, as tabelas e as chaves estão em [`docs/regras-e-pagamento.md`](docs/regras-e-pagamento.md).
 
 ### Dados no DynamoDB
 
@@ -303,7 +303,7 @@ Conteúdo antes da assinatura:
 
 ### O que fica fora do mandato AP2
 
-O AP2 não tem campos para tudo de que precisamos. Estas regras ficam na tabela `Mandatos`, são mostradas ao paciente na autorização e são aplicadas pelo backend:
+O AP2 não tem campos para tudo de que precisamos. Estas regras ficam na tabela `Mandatos`, em um documento também assinado e vinculado ao Checkout Mandate aberto. São mostradas ao paciente na autorização e aplicadas pelo backend:
 
 - **Equivalência:** princípio ativo, dosagem, forma, quantidade e aceitação de genérico. O Checkout Mandate recebe a lista de produtos que atendem a esses critérios na data da autorização.
 - **Intervalo mínimo de 25 dias:** o SDK oficial confere o número de usos e o total gasto, mas não a frequência.
@@ -317,7 +317,7 @@ O SDK oficial em Python assina e verifica os mandatos. Deve ser instalado do rep
 ap2 @ git+https://github.com/google-agentic-commerce/AP2@e1ea56db72a6385bce3e5c1112b3a56ce60acb43
 ```
 
-A dependência ainda não foi incluída no projeto. As frentes 1 e 2 precisam ligar a assinatura do SDK às chaves do KMS.
+A dependência está em `backend/requirements-compras.txt`. A classe `ChaveKms`, em `compras/ap2.py`, liga a assinatura do SDK às chaves do KMS e serve às frentes 1 e 2.
 
 ### Pagamento em testnet
 
@@ -362,7 +362,7 @@ Em produção, o paciente pagaria em reais por um meio comum, como Pix ou cartã
 ### Assinatura e custódia
 
 - **Mandatos abertos:** o paciente revisa os dados em uma tela preenchida pelo backend, sem texto gerado pelo modelo, e confirma com MFA. Só então os documentos são assinados com uma chave do KMS, usada apenas pelo Serviço de Mandatos.
-- **Mandatos fechados e checkout:** usam duas outras chaves do KMS, a do agente e a que representa as farmácias. Somente o Serviço de Compras pode usá-las.
+- **Mandatos fechados e checkout:** usam duas outras chaves do KMS, a do agente e a que representa as farmácias. Somente o Serviço de Compras fecha mandatos. O Reconciliador usa a chave das farmácias apenas para emitir recibos, e não tem acesso à carteira.
 - **Carteira de teste:** a chave privada fica no KMS e não pode ser exportada. Somente o Serviço de Compras tem permissão para assinar com ela.
 - **Agente:** o modelo e o seu ambiente não têm permissão para usar nenhuma dessas chaves.
 
@@ -596,8 +596,9 @@ O MVP mede dias sem remédio, e **não comprova redução de internações**. Es
 git clone https://github.com/Vinicius-lj/pagamentos-agenticos-farmacia.git
 cd pagamentos-agenticos-farmacia
 
-# Pacote do agente
+# Pacotes do agente e do Serviço de Compras
 python scripts/empacotar_agente.py
+python scripts/empacotar_compras.py
 
 # Backend, Cognito e aplicação do Amplify
 cd infra
@@ -644,7 +645,7 @@ cd ../frontend
 npm test
 ```
 
-**Prontos:** `test_farmacias.py`, `test_rede.py`, `test_contexto.py`, `test_ferramentas_mcp.py` e `test_agente.py`. Os demais estão planejados.
+**Planejados:** `test_agente_manipulado.py` e `test_privacidade.py`. Os demais estão prontos.
 
 | Arquivo | O que verifica |
 |---|---|
@@ -661,6 +662,7 @@ npm test
 | `test_ferramentas_mcp.py` | Nenhuma ferramenta aceita valor, destinatário ou mandato. |
 | `test_agente_manipulado.py` | Mensagens e propostas não ampliam as restrições. |
 | `test_contexto.py` | Espera recusada quando o estoque acabaria antes da entrega. |
+| `test_decisoes.py` | Contexto do paciente, espera e retomada do ciclo. |
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |
 | `test_privacidade.py` | Operadora vê apenas dados agregados e grupos com 10 pacientes ou mais. |
 
