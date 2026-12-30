@@ -48,7 +48,7 @@ stateDiagram-v2
 
 Todas as chaves de tabela são texto. No KMS, são quatro chaves `SIGN_VERIFY`: `plataforma`, `agente` e `farmacia` em `ECC_NIST_P256`, e `carteira` em `ECC_SECG_P256K1`.
 
-**Ligação ao stack**, já feita em `infra/lib/continuo-stack.ts`:
+**Ligar ao stack**, no lugar do simulado:
 
 ```ts
 const compras = new Compras(this, "Compras", { tabelas, chaves });
@@ -60,7 +60,7 @@ const frente3 = new AgenteEFarmacias(this, "Frente3", {
 if (frente3.iniciador) compras.retomarCom(frente3.iniciador);
 ```
 
-O construct exige o pacote gerado por `python scripts/empacotar_compras.py`. Rode esse comando antes de `npm test`, `cdk synth` ou `cdk deploy`. O CI já faz isso.
+O construct exige o pacote gerado por `python scripts/empacotar_compras.py`. Ao ligá-lo ao stack, esse comando precisa entrar também no job de infraestrutura do CI, antes do `cdk synth`.
 
 **Criar um mandato**, depois do consentimento com MFA:
 
