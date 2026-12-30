@@ -2,6 +2,9 @@
 
 # Folga entre a chegada do remédio e o fim do estoque.
 MARGEM_DIAS = 1
+# Alta de preço, em %, que não justifica esperar.
+ALTA_TOLERADA = 15
+FOLGA_MINIMA_PARA_ESPERAR = 2
 
 
 def dias_de_estoque(comprimidos: int, consumo_diario: int) -> int:
@@ -23,6 +26,24 @@ def pode_aguardar(dias: int, estoque_dias: int, prazos_entrega_dias: list[int]) 
     if dias < 1 or not prazos_entrega_dias:
         return False
     return chega_a_tempo(max(prazos_entrega_dias), estoque_dias - dias)
+
+
+def aviso_de_preco_alto(opcoes: list[dict], estoque_dias: int) -> dict:
+    """{} ou {"aviso": ...}, quando tudo está caro e ainda dá para esperar com folga.
+
+    Só informa: o agente pode comprar mesmo assim, se houver motivo. Sem isso, o modelo
+    recebia os mesmos números e deixava de esperar em boa parte das vezes.
+    """
+    altas = [o["variacaoPercentual"] for o in opcoes]
+    if not altas or None in altas or min(altas) <= ALTA_TOLERADA:
+        return {}
+    folga = estoque_dias - max(o["prazoEntregaDias"] for o in opcoes) - MARGEM_DIAS
+    if folga < FOLGA_MINIMA_PARA_ESPERAR:
+        return {}
+    return {
+        "aviso": f"Todas as opções estão pelo menos {min(altas)}% mais caras que a última compra, e o "
+        f"estoque permite esperar até {folga} dias sem faltar remédio. O indicado agora é aguardar."
+    }
 
 
 def variacao_percentual(total_centavos: int, anterior_centavos: int | None) -> int | None:

@@ -105,6 +105,8 @@ def test_cenarios_simulados_mudam_o_que_chega_a_tempo():
         "estoque-curto": [False, True],
         "preco-alto": [True, True],
         "acima-do-limite": [],
+        "preco-alto-sem-folga": [True, True],
+        "preco-pouco-alto": [True, True],
     }
 
 

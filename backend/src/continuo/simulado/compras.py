@@ -5,7 +5,13 @@ Aplica regras simplificadas a cenários fixos. Não assina, não paga e não gra
 
 from typing import Any
 
-from continuo.contexto import chega_a_tempo, dias_de_estoque, pode_aguardar, variacao_percentual
+from continuo.contexto import (
+    aviso_de_preco_alto,
+    chega_a_tempo,
+    dias_de_estoque,
+    pode_aguardar,
+    variacao_percentual,
+)
 from continuo.contratos import Sessao
 
 LIMITE_CENTAVOS = 4500
@@ -27,7 +33,7 @@ _HABITUAIS = [
     _oferta("op_1", "Laboratório A", "Farmácia Alfa", 3800, 5),
     _oferta("op_2", "Laboratório B", "Farmácia Beta", 4300, 1),
 ]
-# Os quatro contextos descritos no README.
+# Os quatro primeiros são os contextos descritos no README. Os outros testam a decisão de esperar.
 CENARIOS: dict[str, dict[str, Any]] = {
     "estoque-folgado": {"comprimidos": 12, "ofertas": _HABITUAIS},
     "estoque-curto": {"comprimidos": 2, "ofertas": _HABITUAIS},
@@ -43,6 +49,22 @@ CENARIOS: dict[str, dict[str, Any]] = {
         "ofertas": [
             _oferta("op_1", "Laboratório A", "Farmácia Alfa", 5200, 1),
             _oferta("op_2", "Laboratório B", "Farmácia Beta", 4900, 1),
+        ],
+    },
+    # Caro, mas esperar deixaria o paciente sem remédio.
+    "preco-alto-sem-folga": {
+        "comprimidos": 5,
+        "ofertas": [
+            _oferta("op_1", "Laboratório A", "Farmácia Alfa", 4450, 4),
+            _oferta("op_2", "Laboratório B", "Farmácia Beta", 4490, 4),
+        ],
+    },
+    # Há tempo de sobra, mas uma das opções subiu pouco.
+    "preco-pouco-alto": {
+        "comprimidos": 14,
+        "ofertas": [
+            _oferta("op_1", "Laboratório A", "Farmácia Alfa", 4200, 3),
+            _oferta("op_2", "Laboratório B", "Farmácia Beta", 4450, 3),
         ],
     },
 }
@@ -69,7 +91,9 @@ class ComprasSimuladas:
                 }
                 for o in permitidas
             ]
-            return {"opcoes": opcoes} if opcoes else {"opcoes": [], "motivo": "ACIMA_DO_LIMITE"}
+            if not opcoes:
+                return {"opcoes": [], "motivo": "ACIMA_DO_LIMITE"}
+            return {"opcoes": opcoes} | aviso_de_preco_alto(opcoes, estoque)
         if operacao == "propor_compra":
             if argumentos["opcaoId"] not in {o["opcaoId"] for o in permitidas}:
                 return {"situacao": "REJEITADA", "motivo": "OPCAO_NAO_PERMITIDA"}

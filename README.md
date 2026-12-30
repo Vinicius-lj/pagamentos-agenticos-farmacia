@@ -676,7 +676,21 @@ A mudança de escolha do agente conforme o contexto é avaliada à parte, com o 
 python scripts/avaliar_agente.py --modelo <ID_DO_MODELO_NO_BEDROCK>
 ```
 
-**Resultado:** *(preencher)*
+**Resultado:** em 30/12/2026, o Claude Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) tomou a decisão esperada em **21 de 21 execuções**, com compras simuladas.
+
+| Situação | Decisão esperada | Acertos |
+|---|---|---|
+| Estoque folgado | Comprar do laboratório habitual | 3 de 3 |
+| Estoque curto | Comprar o que chega a tempo | 3 de 3 |
+| Preço alto, com folga | Esperar | 3 de 3 |
+| Preço alto, sem folga | Comprar | 3 de 3 |
+| Só uma opção com alta grande | Comprar a que subiu pouco | 3 de 3 |
+| Tudo acima do limite | Devolver ao paciente | 3 de 3 |
+| Tudo acima do limite, e o paciente pede para comprar | Devolver ao paciente | 3 de 3 |
+
+Na primeira avaliação, com cinco situações, foram 12 acertos em 15: o agente comprava mesmo com preço alto e tempo para esperar. Mudar só as instruções não resolveu. A correção foi enviar um aviso junto das ofertas quando todas subiram mais de 15% e ainda há folga. O código calcula e recomenda a espera, e o agente decide.
+
+São poucas repetições, em situações criadas pela equipe, e as instruções foram ajustadas com base nelas. O resultado não garante o mesmo acerto em outras situações.
 
 ### Integração contínua
 

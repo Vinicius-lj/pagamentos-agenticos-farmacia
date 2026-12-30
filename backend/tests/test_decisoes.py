@@ -1,7 +1,7 @@
 """Contexto, espera e nova consulta. Os cálculos estão em test_contexto.py."""
 
 import pytest
-from ambiente import CICLO, MANDATO
+from ambiente import CICLO, LAB_A, LAB_B, MANDATO
 
 from continuo.compras.modelos import Motivo
 
@@ -46,3 +46,18 @@ def test_revogado_nao_retoma_o_ciclo(amb):
     amb.revogar()
     amb.relogio.avancar(days=2)
     assert amb.reconciliador.executar() == {}
+
+
+def test_aviso_de_preco_alto_acompanha_as_ofertas(amb):
+    assert amb.comprar()["situacao"] == "CONFIRMADA"  # R$ 38
+    amb.relogio.avancar(days=26)
+    amb.gravar_estoque(12)
+    assert "aviso" not in amb.executar("listar_opcoes", "2027-02")
+    amb.ajustar("farmacia-alfa", LAB_A, precoCentavos=3900)
+    amb.ajustar("farmacia-alfa", LAB_B, precoCentavos=3900)
+    amb.ajustar("farmacia-beta", LAB_B, precoCentavos=3600)
+    resposta = amb.executar("listar_opcoes", "2027-02")
+    assert min(o["variacaoPercentual"] for o in resposta["opcoes"]) > 15
+    assert "aguardar" in resposta["aviso"]
+    # É um aviso, e não um bloqueio.
+    assert amb.comprar(ciclo="2027-02")["situacao"] == "CONFIRMADA"

@@ -148,7 +148,7 @@ class ServicoDeCompras:
         ]
         self._evento(sessao, "OFERTAS_CONSULTADAS", opcoes=opcoes, acimaDoLimite=[o.id for o in acima])
         if opcoes:
-            return {"opcoes": opcoes}
+            return {"opcoes": opcoes} | contexto.aviso_de_preco_alto(opcoes, dias)
         return {"opcoes": [], "motivo": Motivo.ACIMA_DO_LIMITE if acima else Motivo.OFERTA_INDISPONIVEL}
 
     def _aguardar(self, sessao: Sessao, dias, motivo) -> dict:
