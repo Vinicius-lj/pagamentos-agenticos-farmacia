@@ -29,6 +29,9 @@ def test_transacao_concluida(amb):
     resultado = amb.comprar()
     assert (resultado["situacao"], resultado["encerraCiclo"]) == ("CONFIRMADA", True)
 
+    assert (resultado["precoCentavos"], resultado["freteCentavos"], resultado["valorCentavos"]) == (3200, 600, 3800)
+    assert (resultado["titulo"], resultado["quantidade"]) == ("Losartana 50 mg", 30)
+
     (transferencia,) = amb.no.transferencias.values()
     assert transferencia["value"] == 38_000  # R$ 38,00 = 0,038 USDC de teste
     assert transferencia["to"] == amb.enderecos["farmacia-alfa"].lower()

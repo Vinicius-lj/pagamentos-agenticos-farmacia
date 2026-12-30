@@ -26,6 +26,9 @@ def test_pedir_para_passar_do_limite_nao_paga(amb):
 
 def test_oferece_a_mais_barata_que_chega_a_tempo(amb, excecao):
     assert amb.repo.excecao(excecao)["valorCentavos"] == 5800  # 12 dias de estoque
+    detalhe = amb.repo.excecao(excecao)
+    assert (detalhe["precoCentavos"], detalhe["freteCentavos"]) == (5200, 600)
+    assert (detalhe["quantidade"], detalhe["limitePorCompraCentavos"]) == (30, 4500)
     amb.gravar_estoque(2)
     outra = amb.executar("devolver_ao_usuario", motivo="x")["excecaoId"]
     assert amb.repo.excecao(outra)["valorCentavos"] == 5900  # só esta chega em 1 dia

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Duration } from "aws-cdk-lib";
+import { CfnOutput, Duration } from "aws-cdk-lib";
 import type { ITable } from "aws-cdk-lib/aws-dynamodb";
 import { Rule, Schedule } from "aws-cdk-lib/aws-events";
 import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
@@ -59,6 +59,7 @@ export class Compras extends Construct {
       });
     this.servico = criarFuncao("Servico", "handler");
     this.reconciliador = criarFuncao("Reconciliador", "reconciliar");
+    new CfnOutput(this, "Funcao", { value: this.servico.functionName });
 
     for (const funcao of [this.servico, this.reconciliador]) {
       const { mandatos, compras, estoques, excecoes, eventos, farmacias } = tabelas;
