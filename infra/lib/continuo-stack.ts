@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { CfnOutput, Stack, type StackProps } from "aws-cdk-lib";
-import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import type { Construct } from "constructs";
@@ -8,6 +8,7 @@ import { AgenteEFarmacias } from "./agente-e-farmacias.js";
 import { Chaves } from "./chaves.js";
 import { Compras } from "./compras.js";
 import { Dados } from "./dados.js";
+import { Login } from "./login.js";
 
 const codigoBackend = fileURLToPath(new URL("../../backend/src", import.meta.url));
 
@@ -23,12 +24,32 @@ export class ContinuoStack extends Stack {
       code: codigo,
     });
 
-    // Única rota pública. As demais devem exigir o authorizer do Cognito.
-    const api = new HttpApi(this, "Api");
+    const { autorizador } = new Login(this, "Login");
+    const identidade = new Function(this, "Identidade", {
+      runtime: Runtime.PYTHON_3_12,
+      handler: "continuo.identidade.handler",
+      code: codigo,
+    });
+
+    const api = new HttpApi(this, "Api", {
+      corsPreflight: {
+        // Desenvolvimento local. O endereço do Amplify entra quando o site for publicado.
+        allowOrigins: ["http://localhost:5173"],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+        allowHeaders: ["authorization", "content-type"],
+      },
+    });
+    // Única rota pública. As demais exigem o token do Cognito.
     api.addRoutes({
       path: "/saude",
       methods: [HttpMethod.GET],
       integration: new HttpLambdaIntegration("SaudeIntegracao", saude),
+    });
+    api.addRoutes({
+      path: "/eu",
+      methods: [HttpMethod.GET],
+      integration: new HttpLambdaIntegration("IdentidadeIntegracao", identidade),
+      authorizer: autorizador,
     });
 
     const { tabelas } = new Dados(this, "Dados");

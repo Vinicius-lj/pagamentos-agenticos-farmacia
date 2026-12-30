@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import type { SessaoUsuario } from "../domain/types";
+import { MODO_DADOS } from "../services/api";
+import { entrarComCognito } from "../services/cognito";
 import { criarMockStore, type MockStore } from "../services/mockBackend";
 
 interface AppServicesContextValue {
@@ -23,7 +25,8 @@ export function AppServicesProvider({
 
   const entrar = useCallback(
     async (email: string, senha: string, codigoMfa: string) => {
-      const novaSessao = await store.auth.entrar(email, senha, codigoMfa);
+      const autenticar = MODO_DADOS === "api" ? entrarComCognito : store.auth.entrar;
+      const novaSessao = await autenticar(email, senha, codigoMfa);
       setSessao(novaSessao);
       return novaSessao;
     },

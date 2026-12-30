@@ -6,7 +6,7 @@ O plano de saúde oferece o Contínuo como benefício aos seus pacientes crônic
 
 **Frontend:** `https://main.<appId>.amplifyapp.com` *(preencher após o deploy)*
 
-> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3) e o Serviço de Compras com o Reconciliador (frente 2), testados em conjunto com a rede simulada. As tabelas e as chaves (frente 1) já estão no CDK, ligadas ao Serviço de Compras real. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
+> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3) e o Serviço de Compras com o Reconciliador (frente 2), testados em conjunto com a rede simulada. As tabelas, as chaves e o login (frente 1) já estão no CDK. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
 
 ## Sumário
 
@@ -590,7 +590,7 @@ O MVP mede dias sem remédio, e **não comprova redução de internações**. Es
 
 ### Passos
 
-> Ainda não testados em uma conta AWS. O `npm run deploy`, o `popular_dados.py` e o `criar_usuario_demo.py` ainda serão criados.
+> Testados em uma conta AWS até o deploy do backend, ainda sem o agente. O `npm run deploy` e o `popular_dados.py` ainda serão criados.
 
 ```bash
 git clone https://github.com/Vinicius-lj/pagamentos-agenticos-farmacia.git
@@ -604,7 +604,7 @@ python scripts/empacotar_compras.py
 cd infra
 npm ci
 npx cdk bootstrap aws://<ACCOUNT_ID>/us-east-1
-npx cdk deploy --all \
+npx cdk deploy --outputs-file cdk.out/saidas.json \
   -c modeloAgente=<ID_DO_MODELO_NO_BEDROCK>
 
 # Frontend: gera o build e envia a pasta dist ao Amplify
@@ -616,7 +616,7 @@ npm run deploy
 # Dados de demonstração, incluindo o endereço de teste de cada farmácia
 cd ..
 python scripts/popular_dados.py
-python scripts/criar_usuario_demo.py --email <email> --grupo paciente
+python scripts/criar_usuario_demo.py --email <email> --nome <nome> --grupo paciente
 ```
 
 O CDK cria a aplicação do Amplify e uma regra que direciona as rotas do React para `index.html`. O `npm run deploy` envia o build pela API de implantação manual do Amplify.
@@ -664,6 +664,7 @@ npm test
 | `test_contexto.py` | Espera recusada quando o estoque acabaria antes da entrega. |
 | `test_decisoes.py` | Contexto do paciente, espera e retomada do ciclo. |
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |
+| `test_identidade.py` | O usuário vem do token, e a confirmação com segundo fator é recente. |
 | `test_privacidade.py` | Operadora vê apenas dados agregados e grupos com 10 pacientes ou mais. |
 
 A mudança de escolha do agente conforme o contexto é avaliada à parte, com o modelo real e casos repetidos, pois a resposta pode variar. Exige acesso ao Bedrock e gera custo:
