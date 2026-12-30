@@ -33,6 +33,13 @@ export interface OperadoraService {
   obterIndicadores(): Promise<IndicadoresOperadora>;
 }
 
+export class ErroCredenciais extends Error {
+  constructor(mensagem = "E-mail ou senha incorretos.") {
+    super(mensagem);
+    this.name = "ErroCredenciais";
+  }
+}
+
 export class ErroCodigoMfa extends Error {
   constructor(mensagem = "Código incorreto") {
     super(mensagem);
@@ -40,10 +47,17 @@ export class ErroCodigoMfa extends Error {
   }
 }
 
+export interface IdentidadeApi {
+  userId: string;
+  grupos: string[];
+}
+
 export const MODO_DADOS: "mock" | "api" =
   import.meta.env.VITE_DATA_MODE === "api" ? "api" : "mock";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "";
+
+export const COGNITO_CLIENT_ID: string = import.meta.env.VITE_COGNITO_CLIENT_ID ?? "";
 
 /**
  * Cliente HTTP preparado para plugar nos endpoints da frente 1 (API Gateway + Cognito).
@@ -55,9 +69,11 @@ export async function requisicaoHttp<T>(
     metodo?: "GET" | "POST";
     token?: string;
     body?: unknown;
+    baseUrl?: string;
   } = {},
 ): Promise<T> {
-  if (!API_URL) {
+  const baseUrl = (opcoes.baseUrl ?? API_URL).replace(/\/+$/, "");
+  if (!baseUrl) {
     throw new Error("VITE_API_URL não configurada para o modo api.");
   }
   const headers: Record<string, string> = {
@@ -66,7 +82,7 @@ export async function requisicaoHttp<T>(
   if (opcoes.token) {
     headers.authorization = `Bearer ${opcoes.token}`;
   }
-  const resposta = await fetch(`${API_URL}${caminho}`, {
+  const resposta = await fetch(`${baseUrl}${caminho}`, {
     method: opcoes.metodo ?? "GET",
     headers,
     body: opcoes.body ? JSON.stringify(opcoes.body) : undefined,
@@ -75,4 +91,8 @@ export async function requisicaoHttp<T>(
     throw new Error(`Erro ao comunicar com o servidor (${resposta.status}).`);
   }
   return (await resposta.json()) as T;
+}
+
+export async function obterIdentidade(token: string, baseUrl?: string): Promise<IdentidadeApi> {
+  return requisicaoHttp<IdentidadeApi>("/eu", { token, baseUrl });
 }

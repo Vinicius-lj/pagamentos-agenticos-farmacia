@@ -9,6 +9,7 @@ import { ComprovantePage } from "./features/paciente/ComprovantePage";
 import { HistoricoPage } from "./features/paciente/HistoricoPage";
 import { InicioPage } from "./features/paciente/InicioPage";
 import { NovaAutorizacaoPage } from "./features/paciente/NovaAutorizacaoPage";
+import type { AuthService } from "./services/api";
 import type { MockStore } from "./services/mockBackend";
 
 function AcessoNegado({ destino }: { destino: string }) {
@@ -69,12 +70,20 @@ function Rotas() {
 export function App({
   initialPath,
   customStore,
+  modoDados,
+  autenticarApi,
 }: {
   initialPath?: string;
   customStore?: MockStore;
+  modoDados?: "mock" | "api";
+  autenticarApi?: AuthService["entrar"];
 } = {}) {
   return (
-    <AppServicesProvider customStore={customStore}>
+    <AppServicesProvider
+      customStore={customStore}
+      modoDados={modoDados}
+      autenticarApi={autenticarApi}
+    >
       <RouterProvider initialPath={initialPath}>
         <Rotas />
       </RouterProvider>
