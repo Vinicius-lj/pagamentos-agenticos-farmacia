@@ -1,0 +1,57 @@
+:root {
+  /* Paleta base (Figma · Contínuo) */
+  --color-bg: #f7f8fc;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f4f6fa;
+  --color-indigo-soft: #eef2ff;
+  --color-indigo-pill: #e8edff;
+  --color-border: #dce2ed;
+  --color-input-border: #a4aec2;
+
+  /* Marca */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-hero-bg: #231e54;
+  --color-hero-tray: #352d70;
+  --color-hero-dot-active: #2dd4bf;
+  --color-hero-dot-inactive: #5c5396;
+  --color-hero-text: #e1e5ff;
+
+  /* Texto */
+  --color-text: #1e1b4b;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+
+  /* Semânticas */
+  --color-warning-bg: #fffaed;
+  --color-warning-border: #f4db98;
+  --color-warning-badge: #fef3c7;
+  --color-warning-ink: #92400e;
+  --color-warning-dot: #b45309;
+
+  --color-success-bg: #ccfbf1;
+  --color-success-ink: #0f766e;
+
+  --color-danger-bg: #fee2e2;
+  --color-danger-border: #fca5a5;
+  --color-danger-ink: #b91c1c;
+
+  /* Tipografia */
+  --font-sans: "Atkinson Hyperlegible", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-base: 18px;
+  --text-h2: 25px;
+  --text-h1-sm: 32px;
+  --text-h1: 48px;
+  --text-display: 58px;
+
+  /* Espaçamento e raios */
+  --container-max: 1152px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+}
