@@ -6,7 +6,7 @@ O plano de saúde oferece o Contínuo como benefício aos seus pacientes crônic
 
 **Frontend:** `https://main.<appId>.amplifyapp.com` *(preencher após o deploy)*
 
-> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3) e o Serviço de Compras com o Reconciliador (frente 2), testados em conjunto com a rede simulada. O deploy ainda usa o Serviço de Compras **simulado**, até a frente 1 criar as tabelas e as chaves. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
+> **Situação atual:** este documento descreve o planejado. Hoje estão prontos no código as farmácias, o servidor MCP e o Agente Comprador (frente 3) e o Serviço de Compras com o Reconciliador (frente 2), testados em conjunto com a rede simulada. As tabelas e as chaves (frente 1) já estão no CDK, ligadas ao Serviço de Compras real. Nada foi publicado na AWS. Os itens marcados com *(preencher)* dependem de resultados que ainda não existem.
 
 ## Sumário
 
@@ -682,7 +682,7 @@ O workflow [`ci.yml`](.github/workflows/ci.yml) roda no GitHub Actions em cada P
 |---|---|
 | **Backend** | Roda os testes com `pytest`. |
 | **Frontend** | Roda os testes e gera o build. |
-| **Infraestrutura** | Confere os tipos e roda `cdk synth` para encontrar erros antes do deploy. |
+| **Infraestrutura** | Confere os tipos, testa quem pode assinar com cada chave e roda `cdk synth` para encontrar erros antes do deploy. |
 | **Segredos** | Procura credenciais no histórico do Git com o Gitleaks. |
 
 Para entrar na `main`, um PR precisa das quatro verificações aprovadas e da revisão de outra pessoa da equipe.

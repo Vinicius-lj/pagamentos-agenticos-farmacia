@@ -69,8 +69,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: infra/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # O construct de compras exige o pacote com o SDK do AP2.
+      - run: python ../scripts/empacotar_compras.py
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       # Gera os templates sem acessar a AWS e sem fazer deploy.
       - run: npx cdk synth --quiet
 
