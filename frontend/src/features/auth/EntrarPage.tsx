@@ -4,28 +4,58 @@ import { useRouter } from "../../app/router";
 import { AppShell } from "../../components/AppShell";
 import { CartelaComprimidos } from "../../components/CartelaComprimidos";
 import { ArrowRightIcon } from "../../components/Icons";
-import { ErroCodigoMfa } from "../../services/api";
+import { ErroCodigoMfa, ErroCredenciais } from "../../services/api";
+
+interface ErroAuth {
+  tipo: "credenciais" | "mfa" | "geral";
+  titulo: string;
+  detalhe: string;
+}
 
 export function EntrarPage() {
-  const { entrar } = useAppServices();
+  const { entrar, modoDados } = useAppServices();
   const { navigate } = useRouter();
+  const modoDemo = modoDados === "mock";
 
-  const [email, setEmail] = useState("paciente@demo.com");
-  const [senha, setSenha] = useState("••••••••");
-  const [codigo, setCodigo] = useState("123456");
-  const [erroCodigo, setErroCodigo] = useState(false);
+  const [email, setEmail] = useState(modoDemo ? "paciente@demo.com" : "");
+  const [senha, setSenha] = useState(modoDemo ? "••••••••" : "");
+  const [codigo, setCodigo] = useState(modoDemo ? "123456" : "");
+  const [erroAuth, setErroAuth] = useState<ErroAuth | null>(null);
   const [carregando, setCarregando] = useState(false);
 
   const executarLogin = async (codigoParaUsar: string) => {
-    setErroCodigo(false);
+    setErroAuth(null);
     setCarregando(true);
     try {
       const sessao = await entrar(email, senha, codigoParaUsar);
       navigate(sessao.perfil === "operadora" ? "/operadora" : "/paciente", true);
     } catch (erro) {
-      if (erro instanceof ErroCodigoMfa) {
+      if (erro instanceof ErroCredenciais) {
+        setErroAuth({
+          tipo: "credenciais",
+          titulo: "E-mail ou senha incorretos",
+          detalhe: "Confira seus dados e tente novamente.",
+        });
+      } else if (erro instanceof ErroCodigoMfa) {
         setCodigo(codigoParaUsar);
-        setErroCodigo(true);
+        setErroAuth({
+          tipo: "mfa",
+          titulo: "Código incorreto",
+          detalhe:
+            erro.message ||
+            (modoDemo
+              ? "Use o código de teste 123456 e tente novamente."
+              : "Confira o aplicativo autenticador e tente novamente."),
+        });
+      } else {
+        setErroAuth({
+          tipo: "geral",
+          titulo: "Não foi possível entrar",
+          detalhe:
+            erro instanceof Error && erro.message
+              ? erro.message
+              : "Tente novamente em instantes.",
+        });
       }
     } finally {
       setCarregando(false);
@@ -39,14 +69,14 @@ export function EntrarPage() {
 
   const selecionarConta = (tipo: "paciente" | "operadora") => {
     setEmail(tipo === "paciente" ? "paciente@demo.com" : "operadora@demo.com");
-    setErroCodigo(false);
+    setErroAuth(null);
   };
 
   if (carregando) {
     return (
       <AppShell modo="publico">
         <div className="page-header">
-          <p className="eyebrow">ACESSO DE DEMONSTRAÇÃO</p>
+          <p className="eyebrow">{modoDemo ? "ACESSO DE DEMONSTRAÇÃO" : "ACESSO SEGURO"}</p>
           <h1 className="page-title">Carregando</h1>
           <p className="page-subtitle">Preparando seu acesso…</p>
         </div>
@@ -115,26 +145,32 @@ export function EntrarPage() {
           >
             Entrar
           </h2>
-          <p className="body-text">Escolha uma conta de teste. Não há autocadastro.</p>
+          <p className="body-text">
+            {modoDemo
+              ? "Escolha uma conta de teste. Não há autocadastro."
+              : "Use o e-mail e a senha do seu plano e o código do aplicativo autenticador. Não há autocadastro."}
+          </p>
 
-          <div className="btn-row">
-            <button
-              type="button"
-              className={`btn btn-soft${email.includes("paciente") ? " selected" : ""}`}
-              style={{ flex: 1 }}
-              onClick={() => selecionarConta("paciente")}
-            >
-              Paciente
-            </button>
-            <button
-              type="button"
-              className={`btn btn-soft${email.includes("operadora") ? " selected" : ""}`}
-              style={{ flex: 1 }}
-              onClick={() => selecionarConta("operadora")}
-            >
-              Operadora
-            </button>
-          </div>
+          {modoDemo && (
+            <div className="btn-row">
+              <button
+                type="button"
+                className={`btn btn-soft${email.includes("paciente") ? " selected" : ""}`}
+                style={{ flex: 1 }}
+                onClick={() => selecionarConta("paciente")}
+              >
+                Paciente
+              </button>
+              <button
+                type="button"
+                className={`btn btn-soft${email.includes("operadora") ? " selected" : ""}`}
+                style={{ flex: 1 }}
+                onClick={() => selecionarConta("operadora")}
+              >
+                Operadora
+              </button>
+            </div>
+          )}
 
           <form className="stack-sm" onSubmit={handleSubmit} style={{ gap: "16px" }}>
             <div className="field">
@@ -144,9 +180,14 @@ export function EntrarPage() {
               <input
                 id="login-email"
                 type="email"
+                autoComplete="email"
+                placeholder={modoDemo ? undefined : "voce@exemplo.com"}
                 className="field-input"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setErroAuth(null);
+                }}
                 required
               />
             </div>
@@ -158,9 +199,14 @@ export function EntrarPage() {
               <input
                 id="login-senha"
                 type="password"
+                autoComplete="current-password"
+                placeholder={modoDemo ? undefined : "Digite sua senha"}
                 className="field-input"
                 value={senha}
-                onChange={(e) => setSenha(e.target.value)}
+                onChange={(e) => {
+                  setSenha(e.target.value);
+                  setErroAuth(null);
+                }}
                 required
               />
             </div>
@@ -173,21 +219,23 @@ export function EntrarPage() {
                 id="login-codigo"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={6}
+                placeholder={modoDemo ? undefined : "000000"}
                 className="field-input"
                 value={codigo}
                 onChange={(e) => {
                   setCodigo(e.target.value);
-                  setErroCodigo(false);
+                  setErroAuth(null);
                 }}
                 required
               />
             </div>
 
-            {erroCodigo && (
+            {erroAuth && (
               <div className="alert-box alert-error" role="alert">
-                <strong>Código incorreto</strong>
-                <span>Use o código de teste 123456 e tente novamente.</span>
+                <strong>{erroAuth.titulo}</strong>
+                <span>{erroAuth.detalhe}</span>
               </div>
             )}
 
@@ -196,26 +244,27 @@ export function EntrarPage() {
               <span>Entrar</span>
             </button>
 
-            {erroCodigo ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-full"
-                onClick={() => {
-                  setCodigo("123456");
-                  void executarLogin("123456");
-                }}
-              >
-                Usar 123456 e entrar
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-secondary btn-full"
-                onClick={() => void executarLogin("000000")}
-              >
-                Testar código 000000
-              </button>
-            )}
+            {modoDemo &&
+              (erroAuth?.tipo === "mfa" ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-full"
+                  onClick={() => {
+                    setCodigo("123456");
+                    void executarLogin("123456");
+                  }}
+                >
+                  Usar 123456 e entrar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-full"
+                  onClick={() => void executarLogin("000000")}
+                >
+                  Testar código 000000
+                </button>
+              ))}
           </form>
         </section>
       </div>

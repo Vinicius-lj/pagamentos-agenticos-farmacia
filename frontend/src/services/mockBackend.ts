@@ -15,12 +15,29 @@ import type {
 import {
   type AuthService,
   ErroCodigoMfa,
+  ErroCredenciais,
   type OperadoraService,
   type PacienteService,
 } from "./api";
 
 const CODIGO_DEMO_VALIDO = "123456";
+const SENHA_DEMO_VALIDA = "••••••••";
 const MANDATO_ID_DEMO = "7f0c6c1e-5b0e-4d53-9a43-0d6f3f1f9a11";
+
+const CONTAS_DEMO: Record<string, Omit<SessaoUsuario, "token">> = {
+  "paciente@demo.com": {
+    userId: "usr_001",
+    email: "paciente@demo.com",
+    nome: "Helena",
+    perfil: "paciente",
+  },
+  "operadora@demo.com": {
+    userId: "op_demo_001",
+    email: "operadora@demo.com",
+    nome: "Operadora",
+    perfil: "operadora",
+  },
+};
 
 export const CATALOGO_PRODUTOS_DEMO: ProdutoCatalogo[] = [
   {
@@ -240,25 +257,17 @@ export function criarMockStore(): MockStore {
   });
 
   const auth: AuthService = {
-    async entrar(email, _senha, codigoMfa) {
-      if (codigoMfa.trim() !== CODIGO_DEMO_VALIDO) {
-        throw new ErroCodigoMfa("Código incorreto");
+    async entrar(email, senha, codigoMfa) {
+      const emailNormalizado = email.trim().toLowerCase();
+      const conta = CONTAS_DEMO[emailNormalizado];
+      if (!conta || senha !== SENHA_DEMO_VALIDA) {
+        throw new ErroCredenciais("E-mail ou senha incorretos.");
       }
-      const isOperadora = email.toLowerCase().includes("operadora");
-      if (isOperadora) {
-        return {
-          userId: "op_demo_001",
-          email: email.trim() || "operadora@demo.com",
-          nome: "Operadora",
-          perfil: "operadora",
-          token: "sessao-demo",
-        };
+      if (codigoMfa.trim() !== CODIGO_DEMO_VALIDO) {
+        throw new ErroCodigoMfa("Use o código de teste 123456 e tente novamente.");
       }
       return {
-        userId: "usr_001",
-        email: email.trim() || "paciente@demo.com",
-        nome: "Helena",
-        perfil: "paciente",
+        ...conta,
         token: "sessao-demo",
       };
     },
