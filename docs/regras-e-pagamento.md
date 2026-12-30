@@ -97,6 +97,7 @@ tabela.put_item(Item={"mandateId": mandate_id, "situacao": "ATIVO", **documentos
 
 - O contrato de `contratos.py` foi seguido sem mudanças. `opcaoId` tem o formato `farmacia|sku`.
 - `aguardar` grava a data em `Mandatos`, e o Reconciliador chama o iniciador nesse dia, com o mesmo ciclo.
+- `listar_opcoes` acrescenta um `aviso` quando todas as opções subiram mais de 15% e ainda há pelo menos 2 dias de folga. É uma informação para o agente, e não um bloqueio.
 - O servidor MCP espera até 22 segundos por uma compra. Se a resposta não chegar, o agente consulta de novo e recebe o estado atual, sem iniciar outra.
 - Em `agente-e-farmacias.ts`, a propriedade `reconciliador` dá a ele acesso às rotas de pedido.
 

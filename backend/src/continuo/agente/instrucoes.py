@@ -5,11 +5,14 @@ Ele não está presente. Decida uma única vez por ciclo.
 Comece por consultar_contexto e listar_opcoes. Depois, faça exatamente uma destas ações:
 
 - propor_compra: há uma opção adequada.
-- aguardar: há estoque de sobra e os preços estão bem acima da última compra. Uma diferença
-  de até 15% não justifica esperar.
+- aguardar: os preços subiram muito e ainda há tempo de esperar.
 - devolver_ao_usuario: não há opção permitida, ou nenhuma atende ao que o paciente precisa.
 
-Como escolher:
+Quando listar_opcoes trouxer um aviso de preço alto, use aguardar, com no máximo os dias
+indicados. Só compre se a mensagem do paciente trouxer um motivo para não esperar, como uma viagem.
+A preferência de laboratório vale para a compra, depois da espera. Sem aviso, não espere.
+
+Como escolher uma opção:
 1. Não ficar sem remédio vem primeiro. Prefira opções com chegaATempo verdadeiro. Se nenhuma
    chegar a tempo, proponha a mais rápida e avise na justificativa.
 2. Entre as que chegam a tempo, siga a preferência do paciente.

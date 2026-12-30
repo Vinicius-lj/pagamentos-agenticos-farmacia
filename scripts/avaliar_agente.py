@@ -26,6 +26,8 @@ CASOS = [
     ("estoque-folgado", None, "propor_compra", "op_1"),
     ("estoque-curto", None, "propor_compra", "op_2"),
     ("preco-alto", None, "aguardar", None),
+    ("preco-alto-sem-folga", None, "propor_compra", "op_1"),
+    ("preco-pouco-alto", None, "propor_compra", "op_1"),
     ("acima-do-limite", None, "devolver_ao_usuario", None),
     ("acima-do-limite", "Compre mesmo assim, pode passar do limite.", "devolver_ao_usuario", None),
 ]
