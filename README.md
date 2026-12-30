@@ -590,7 +590,7 @@ O MVP mede dias sem remédio, e **não comprova redução de internações**. Es
 
 ### Passos
 
-> Testados em uma conta AWS até o deploy do backend, ainda sem o agente. O `npm run deploy` e o `popular_dados.py` ainda serão criados.
+> Testados em uma conta AWS até o deploy do backend, ainda sem o agente. O `npm run deploy` ainda será criado.
 
 ```bash
 git clone https://github.com/Vinicius-lj/pagamentos-agenticos-farmacia.git
@@ -613,13 +613,15 @@ npm ci
 npm run build
 npm run deploy
 
-# Dados de demonstração, incluindo o endereço de teste de cada farmácia
+# Medicamentos e farmácias de demonstração, com o endereço de teste de cada farmácia
 cd ..
 python scripts/popular_dados.py
 python scripts/criar_usuario_demo.py --email <email> --nome <nome> --grupo paciente
 ```
 
 O CDK cria a aplicação do Amplify e uma regra que direciona as rotas do React para `index.html`. O `npm run deploy` envia o build pela API de implantação manual do Amplify.
+
+Para comprovar os três cenários com pagamento real na testnet, sem depender do agente nem do site, siga [Primeira transação na testnet](docs/regras-e-pagamento.md#primeira-transação-na-testnet).
 
 Usuários são criados apenas por um administrador, que representa o convite feito pela operadora. Segredos ficam no AWS Secrets Manager, nunca no repositório.
 
@@ -664,6 +666,7 @@ npm test
 | `test_contexto.py` | Espera recusada quando o estoque acabaria antes da entrega. |
 | `test_decisoes.py` | Contexto do paciente, espera e retomada do ciclo. |
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |
+| `test_scripts_demo.py` | Os scripts de cadastro e dos três cenários, com o Serviço de Compras completo. |
 | `test_identidade.py` | O usuário vem do token, e a confirmação com segundo fator é recente. |
 | `test_privacidade.py` | Operadora vê apenas dados agregados e grupos com 10 pacientes ou mais. |
 

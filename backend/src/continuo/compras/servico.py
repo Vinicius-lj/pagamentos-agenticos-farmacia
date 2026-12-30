@@ -58,6 +58,10 @@ class Opcao:
     def id(self) -> str:
         return f"{self.farmacia['farmaciaId']}|{self.oferta.sku}"
 
+    @property
+    def titulo(self) -> str:
+        return self.produto.get("titulo") or self.oferta.sku
+
 
 def estoque_em_dias(registro: dict | None, agora: datetime) -> tuple[int, int]:
     """(comprimidos, dias) estimados agora, descontando o consumo desde a última medição."""
@@ -289,6 +293,7 @@ class ServicoDeCompras:
                 "farmaciaId": opcao.farmacia["farmaciaId"],
                 "farmacia": opcao.farmacia["nome"],
                 "sku": opcao.oferta.sku,
+                "titulo": opcao.titulo,
                 "laboratorio": opcao.produto["laboratorio"],
                 "comprimidos": mandato.quantidade,
                 "ofertaId": opcao.oferta.oferta_id,
@@ -518,7 +523,7 @@ class ServicoDeCompras:
             farmacia_id=opcao.farmacia["farmaciaId"],
             farmacia_nome=opcao.farmacia["nome"],
             sku=opcao.oferta.sku,
-            titulo=opcao.produto.get("titulo") or opcao.oferta.sku,
+            titulo=opcao.titulo,
             preco=opcao.oferta.preco,
             frete=opcao.oferta.frete,
         )
@@ -535,8 +540,12 @@ class ServicoDeCompras:
             farmaciaId=opcao.farmacia["farmaciaId"],
             farmacia=opcao.farmacia["nome"],
             sku=opcao.oferta.sku,
-            titulo=opcao.produto.get("titulo") or opcao.oferta.sku,
+            titulo=opcao.titulo,
+            quantidade=mandato.quantidade,
+            precoCentavos=opcao.oferta.preco,
+            freteCentavos=opcao.oferta.frete,
             valorCentavos=opcao.oferta.total,
+            limitePorCompraCentavos=mandato.max_por_compra,
             prazoEntregaDias=opcao.oferta.prazo_dias,
             checkoutJwt=ap2.assinar_checkout(self._item(sessao, opcao), self.chaves.farmacia),
         )
@@ -605,9 +614,11 @@ class ServicoDeCompras:
         """Já existe compra neste ciclo: o agente não tem mais nada a fazer."""
         campos = (
             "mandateId", "ciclo", "situacao", "motivo", "farmacia", "laboratorio", "sku",
-            "valorCentavos", "codigo", "entregaPrevista", "transacao", "atualizadaEm",
+            "titulo", "precoCentavos", "freteCentavos", "valorCentavos", "codigo",
+            "entregaPrevista", "transacao", "reservadaEm", "atualizadaEm",
         )
-        return {campo: compra.get(campo) for campo in campos} | {"encerraCiclo": True}
+        resumo = {campo: compra.get(campo) for campo in campos}
+        return resumo | {"quantidade": compra.get("comprimidos"), "encerraCiclo": True}
 
 
 def _texto(valor) -> str:

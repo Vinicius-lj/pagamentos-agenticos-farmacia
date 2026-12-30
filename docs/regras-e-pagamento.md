@@ -48,7 +48,7 @@ stateDiagram-v2
 
 Todas as chaves de tabela são texto. No KMS, são quatro chaves `SIGN_VERIFY`: `plataforma`, `agente` e `farmacia` em `ECC_NIST_P256`, e `carteira` em `ECC_SECG_P256K1`.
 
-**Ligar ao stack**, no lugar do simulado:
+**Ligação ao stack**, já feita em `infra/lib/continuo-stack.ts`:
 
 ```ts
 const compras = new Compras(this, "Compras", { tabelas, chaves });
@@ -60,7 +60,7 @@ const frente3 = new AgenteEFarmacias(this, "Frente3", {
 if (frente3.iniciador) compras.retomarCom(frente3.iniciador);
 ```
 
-O construct exige o pacote gerado por `python scripts/empacotar_compras.py`. Ao ligá-lo ao stack, esse comando precisa entrar também no job de infraestrutura do CI, antes do `cdk synth`.
+O construct exige o pacote gerado por `python scripts/empacotar_compras.py`. Rode esse comando antes de `npm test`, `cdk synth` ou `cdk deploy`. O CI já faz isso.
 
 **Criar um mandato**, depois do consentimento com MFA:
 
@@ -83,7 +83,7 @@ tabela.put_item(Item={"mandateId": mandate_id, "situacao": "ATIVO", **documentos
 
 **Avisar que o mandato acabou.** Uma exceção do tipo `NOVO_MANDATO` indica que o saldo ou o número de compras se esgotou. Ela não pode ser aprovada: mostrar o `motivo` e oferecer a criação de um novo mandato.
 
-**Cadastros:**
+**Cadastros.** `scripts/popular_dados.py` preenche `Produtos` e `Farmacias`. O item em `Estoques` é criado junto com o mandato, com o que o paciente informar:
 
 ```json
 { "sku": "losartana-50mg-30cp-lab-a", "titulo": "Losartana 50 mg", "laboratorio": "Laboratório A",
@@ -103,6 +103,8 @@ tabela.put_item(Item={"mandateId": mandate_id, "situacao": "ATIVO", **documentos
 ## Para a frente 4: telas
 
 Chamar com `{"operacao": "consultar_compra", "argumentos": {"userId", "mandateId", "ciclo"}}`. O `userId` vem do token do Cognito. A resposta traz `autorizado`, `decisao`, `pago` (com link do explorador), `entregue` e `eventos`.
+
+O resumo da compra e a exceção do tipo `APROVACAO` trazem `titulo`, `quantidade`, `precoCentavos`, `freteCentavos` e `valorCentavos`, que é a soma dos dois. A exceção traz também `limitePorCompraCentavos` e `prazoEntregaDias`.
 
 - `PAGAMENTO_INCERTO`: "Estamos confirmando o pagamento". Não oferecer novo pagamento.
 - `PENDENCIA`: o dinheiro saiu, e a farmácia recusou. Precisa de atendimento, que ainda não tem tela nem responsável.
@@ -124,14 +126,39 @@ Chamar com `{"operacao": "consultar_compra", "argumentos": {"userId", "mandateId
 
 ## Primeira transação na testnet
 
-1. Fazer o deploy com o construct `Compras` ligado e gravar os cadastros.
-2. Obter o endereço da carteira. Em `backend/`, no PowerShell:
-   ```powershell
-   $env:PYTHONPATH="src"
-   py -3.12 -c "import boto3; from continuo.compras.pagamento import Carteira; print(Carteira(boto3.client('kms', 'us-east-1'), '<ID_DA_CHAVE>').endereco)"
+Não depende do agente, da API nem do site. Exige o deploy da `main` atual e acesso à conta AWS (`aws configure`). Na raiz do projeto, com os pacotes de `backend/requirements-dev.txt` instalados:
+
+1. **Cadastrar medicamentos e farmácias:**
+   ```bash
+   python scripts/popular_dados.py
    ```
-3. Enviar a esse endereço USDC de teste, pelo [faucet da Circle](https://faucet.circle.com), e **ETH de teste** da Base Sepolia, para a taxa da rede.
-4. Iniciar um ciclo e guardar no README o `mandateId#ciclo` e o link do explorador.
+2. **Ver o endereço e o saldo da carteira:**
+   ```bash
+   python scripts/testar_compra.py carteira
+   ```
+3. **Enviar a esse endereço**, na Base Sepolia, USDC de teste, pelo [faucet da Circle](https://faucet.circle.com), e ETH de teste, para a taxa da rede.
+4. **Rodar os três cenários:**
+   ```bash
+   python scripts/testar_compra.py concluida
+   python scripts/testar_compra.py bloqueada
+   python scripts/testar_compra.py confirmacao-perdida
+   ```
+5. **Guardar no README** a tarefa e o link da transação que o script mostra.
+
+Cada cenário tenta comprar duas vezes, para mostrar que a repetição não paga de novo. O último espera o Reconciliador, que roda a cada minuto.
+
+**Quem assina a autorização no teste é quem roda o script**, com a própria permissão na AWS. No produto, a assinatura só acontece depois que o paciente confirma com o segundo fator. As autorizações de teste começam com `teste-`, valem um dia e são canceladas no fim.
+
+Permissões necessárias para quem roda:
+
+| Serviço | Permissão |
+|---|---|
+| CloudFormation | `DescribeStacks` |
+| DynamoDB | `PutItem` em `Produtos` e `Farmacias`; `PutItem` e `UpdateItem` em `Mandatos`; `PutItem` em `Estoques`; `GetItem` e `PutItem` em `FarmaciaAlfa` |
+| KMS | `GetPublicKey` nas chaves `plataforma`, `agente` e `carteira`; `Sign` só na `plataforma` |
+| Lambda | `InvokeFunction` no Serviço de Compras |
+
+Apagar e recriar a chave da carteira muda o endereço, e o saldo de teste se perde.
 
 ## Perguntas prováveis da banca
 
