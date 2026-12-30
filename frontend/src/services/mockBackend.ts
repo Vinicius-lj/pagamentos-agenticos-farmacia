@@ -1,4 +1,3 @@
-import { aplicarPrivacidadeRegioes } from "../domain/privacidade";
 import type {
   CenarioDemo,
   CompraDetalhe,
@@ -8,10 +7,10 @@ import type {
   IndicadoresOperadora,
   MandatoAtivo,
   ProdutoCatalogo,
-  RegiaoBruta,
   ResumoPaciente,
   SessaoUsuario,
 } from "../domain/types";
+import indicadoresSimuladosJson from "./indicadoresSimulados.json";
 import {
   type AuthService,
   ErroCodigoMfa,
@@ -212,13 +211,6 @@ function criarComprasIniciais(): CompraDetalhe[] {
     },
   ];
 }
-
-const REGIOES_SIMULADAS_BRUTAS: RegiaoBruta[] = [
-  { regiao: "Sudeste", pacientes: 56, diasSemRemedioMes: 1.12 },
-  { regiao: "Nordeste", pacientes: 19, diasSemRemedioMes: 0.62 },
-  { regiao: "Norte", pacientes: 7, diasSemRemedioMes: 1.45 },
-  { regiao: "Sul", pacientes: 8, diasSemRemedioMes: 0.91 },
-];
 
 export interface MockStore {
   auth: AuthService;
@@ -484,25 +476,7 @@ export function criarMockStore(): MockStore {
 
   const operadora: OperadoraService = {
     async obterIndicadores(): Promise<IndicadoresOperadora> {
-      return {
-        periodoTexto: "Seis meses (simulação)",
-        dadosSimulados: true,
-        populacaoSimulada: 100,
-        totalCompras: 607,
-        diasSemRemedioManualMes: 97,
-        diasSemRemedioContinuoMes: 0.4,
-        gastoMedioManualCentavos: 3823,
-        gastoMedioContinuoCentavos: 3443,
-        evolucaoMensal: [
-          { mes: "Jan", diasSemRemedioManual: 82, diasSemRemedioContinuo: 0 },
-          { mes: "Fev", diasSemRemedioManual: 118, diasSemRemedioContinuo: 1 },
-          { mes: "Mar", diasSemRemedioManual: 111, diasSemRemedioContinuo: 0 },
-          { mes: "Abr", diasSemRemedioManual: 92, diasSemRemedioContinuo: 1 },
-          { mes: "Mai", diasSemRemedioManual: 88, diasSemRemedioContinuo: 0 },
-          { mes: "Jun", diasSemRemedioManual: 91, diasSemRemedioContinuo: 0 },
-        ],
-        regioes: aplicarPrivacidadeRegioes(REGIOES_SIMULADAS_BRUTAS),
-      };
+      return indicadoresSimuladosJson as IndicadoresOperadora;
     },
   };
 

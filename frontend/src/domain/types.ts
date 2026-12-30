@@ -141,34 +141,149 @@ export interface ResumoPaciente {
 
 export type CenarioDemo = "padrao" | "sem_autorizacao" | "esgotada";
 
+export interface MetricaFaixa {
+  media: number;
+  minimo: number;
+  maximo: number;
+}
+
 export interface MesAgregado {
   mes: string;
   diasSemRemedioManual: number;
   diasSemRemedioContinuo: number;
 }
 
-export interface RegiaoBruta {
-  regiao: string;
-  pacientes: number;
-  diasSemRemedioMes: number;
-}
-
 export interface RegiaoProtegida {
   regiao: string;
   oculta: boolean;
   pacientes: number | null;
-  diasSemRemedioMes: number | null;
+  pctAderentesManual: number | null;
+  pctAderentesContinuo: number | null;
+  diasSemRemedioManualMes: number | null;
+  diasSemRemedioContinuoMes: number | null;
+}
+
+export interface ParametrosCenario {
+  propPontual: number;
+  propAtrasoCurto: number;
+  propAbandono: number;
+  limitePorCompraCentavos: number;
+  multiplicadorPreco: number;
+  probFaltaAlfa: number;
+  probFaltaBeta: number;
+  acrescimoPrazoDias: number;
+  probAprovarExcecao: number;
+  atrasoAprovacaoMin: number;
+  atrasoAprovacaoMax: number;
+  probRevogacao6m: number;
+  probDesistencia6m: number;
+  probFalhaEntrega: number;
+}
+
+export interface CenarioSensibilidade {
+  id: string;
+  titulo: string;
+  descricao: string;
+  desfavoravelAoContinuo: boolean;
+  parametros: ParametrosCenario;
+  pctAderentesManual: MetricaFaixa;
+  pctAderentesContinuo: MetricaFaixa;
+  diasSemRemedioManualMes: MetricaFaixa;
+  diasSemRemedioContinuoMes: MetricaFaixa;
+  gastoMedioManualCentavos: MetricaFaixa;
+  gastoMedioContinuoCentavos: MetricaFaixa;
+  gastoTotalPacienteManualCentavos: MetricaFaixa;
+  gastoTotalPacienteContinuoCentavos: MetricaFaixa;
+  viabilidadePadrao: EstimativaViabilidade;
+}
+
+export interface PremissasViabilidade {
+  pacientes: number;
+  mensalidadeReais: number;
+  custoInternacaoReais: number;
+  taxaInternacaoAnual: number;
+  reducaoEsperada: number;
+}
+
+export interface EstimativaViabilidade {
+  ehEstimativa: true;
+  ganhoAderencia: number;
+  internacoesEvitadasAno: number;
+  economiaAnualReais: number;
+  custoProgramaAnualReais: number;
+  saldoAnualReais: number;
+  internacoesEquilibrioAno: number | null;
+  internacoesEquilibrioMes: number | null;
+  reducaoEquilibrio: number | null;
+  mensalidadeEquilibrioReais: number | null;
+}
+
+export interface HipotesesSimulacao {
+  coorteFixa: boolean;
+  totalRegioes: number;
+  regioesOcultas: number;
+  notaAlteracaoBase: string;
+  justificativaAbandono: string;
+  compraPropriaAposRecusa: boolean;
+  descricaoCompraPropria: string;
+  propPontualBase: number;
+  propAtrasoCurtoBase: number;
+  propAbandonoBase: number;
+  diasAbandonoMin: number;
+  diasAbandonoMax: number;
+  diasAtrasoCurtoMin: number;
+  diasAtrasoCurtoMax: number;
+  intervaloMinimoDias: number;
+  gatilhoContinuoDias: number;
+  limitePorCompraCentavosBase: number;
+  probRevogacao6m: number;
+  probDesistencia6m: number;
+  probFalhaEntrega: number;
 }
 
 export interface IndicadoresOperadora {
   periodoTexto: string;
-  dadosSimulados: true;
+  dadosSimulados: boolean;
+  usaLlm: boolean;
+  metodoNota: string;
   populacaoSimulada: number;
+  horizonteDias: number;
+  totalMeses: number;
+  quantidadeSeeds: number;
+  limiarAdesaoPercentual: number;
+  minimoPacientesVisivel: number;
   totalCompras: number;
-  diasSemRemedioManualMes: number;
-  diasSemRemedioContinuoMes: number;
-  gastoMedioManualCentavos: number;
-  gastoMedioContinuoCentavos: number;
+  totalComprasManualMedia: number;
+  totalComprasContinuoMedia: number;
+  pctAderentesManual: MetricaFaixa;
+  pctAderentesContinuo: MetricaFaixa;
+  diasSemRemedioManualMes: MetricaFaixa;
+  diasSemRemedioContinuoMes: MetricaFaixa;
+  gastoMedioManualCentavos: MetricaFaixa;
+  gastoMedioContinuoCentavos: MetricaFaixa;
+  gastoTotalPacienteManualCentavos: MetricaFaixa;
+  gastoTotalPacienteContinuoCentavos: MetricaFaixa;
+  estoqueInicialMedioComprimidos: number;
+  estoqueFinalMedioManualComprimidos: number;
+  estoqueFinalMedioContinuoComprimidos: number;
+  pedidosEmTransitoFimManualMedia: number;
+  pedidosEmTransitoFimContinuoMedia: number;
+  comprimidosEntreguesMedioManual: number;
+  comprimidosEntreguesMedioContinuo: number;
+  comprimidosConsumidosMedioManual: number;
+  comprimidosConsumidosMedioContinuo: number;
+  revogacoesContinuoMedia: number;
+  desistenciasContinuoMedia: number;
+  falhasEntregaContinuoMedia: number;
+  explicacaoCompras: string;
+  limitacoes: string[];
   evolucaoMensal: MesAgregado[];
   regioes: RegiaoProtegida[];
+  sensibilidade: CenarioSensibilidade[];
+  hipoteses: HipotesesSimulacao;
+  viabilidadePadrao: {
+    ehEstimativa: boolean;
+    premissas: PremissasViabilidade;
+    resultado: EstimativaViabilidade;
+  };
 }

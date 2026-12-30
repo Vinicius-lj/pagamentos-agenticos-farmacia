@@ -1,39 +1,75 @@
 import { describe, expect, it } from "vitest";
-import { aplicarPrivacidadeRegioes, MINIMO_PACIENTES_VISIVEL } from "./privacidade";
+import indicadoresSimulados from "../services/indicadoresSimulados.json";
+import { descreverRegiao, TEXTO_GRUPO_OCULTO } from "./privacidade";
 
-describe("privacidade dos grupos da operadora", () => {
-  it("mantém o limiar mínimo em 10 pacientes", () => {
-    expect(MINIMO_PACIENTES_VISIVEL).toBe(10);
-  });
-
-  it("oculta regiões com menos de 10 pacientes e não expõe métricas", () => {
-    const resultado = aplicarPrivacidadeRegioes([
-      { regiao: "Sudeste", pacientes: 56, diasSemRemedioMes: 1.12 },
-      { regiao: "Centro-Oeste", pacientes: 10, diasSemRemedioMes: 0.75 },
-      { regiao: "Norte", pacientes: 9, diasSemRemedioMes: 1.45 },
-      { regiao: "Sul", pacientes: 3, diasSemRemedioMes: 0.9 },
-    ]);
-
-    expect(resultado[0]).toEqual({
+describe("exibição de regiões protegidas pelo backend", () => {
+  it("exibe região visível com métricas fornecidas pelo backend", () => {
+    const exibicao = descreverRegiao({
       regiao: "Sudeste",
       oculta: false,
-      pacientes: 56,
-      diasSemRemedioMes: 1.12,
+      pacientes: 48,
+      pctAderentesManual: 70.62,
+      pctAderentesContinuo: 97.43,
+      diasSemRemedioManualMes: 3.85,
+      diasSemRemedioContinuoMes: 0.54,
     });
-    expect(resultado[1].oculta).toBe(false);
-    expect(resultado[1].pacientes).toBe(10);
 
-    expect(resultado[2]).toEqual({
+    expect(exibicao).toEqual({
+      regiao: "Sudeste",
+      oculta: false,
+      pacientes: 48,
+      pctAderentesManual: 70.62,
+      pctAderentesContinuo: 97.43,
+      diasSemRemedioManualMes: 3.85,
+      diasSemRemedioContinuoMes: 0.54,
+    });
+  });
+
+  it("exibe aviso de privacidade quando o backend marca o grupo como oculto", () => {
+    const exibicao = descreverRegiao({
       regiao: "Norte",
       oculta: true,
       pacientes: null,
-      diasSemRemedioMes: null,
+      pctAderentesManual: null,
+      pctAderentesContinuo: null,
+      diasSemRemedioManualMes: null,
+      diasSemRemedioContinuoMes: null,
     });
-    expect(resultado[3]).toEqual({
-      regiao: "Sul",
+
+    expect(exibicao).toEqual({
+      regiao: "Norte",
       oculta: true,
-      pacientes: null,
-      diasSemRemedioMes: null,
+      mensagem: TEXTO_GRUPO_OCULTO,
     });
+  });
+
+  it("não aplica regra própria de ocultação no navegador quando oculta=false", () => {
+    const exibicao = descreverRegiao({
+      regiao: "Teste",
+      oculta: false,
+      pacientes: 5,
+      pctAderentesManual: 40,
+      pctAderentesContinuo: 90,
+      diasSemRemedioManualMes: 3,
+      diasSemRemedioContinuoMes: 0.2,
+    });
+
+    expect(exibicao.oculta).toBe(false);
+  });
+
+  it("garante que indicadoresSimulados.json não contém contagens nem métricas de grupos ocultos", () => {
+    const texto = JSON.stringify(indicadoresSimulados);
+    expect(texto).not.toContain('"regioesBase"');
+    expect(texto).not.toContain('"regioesBrutas"');
+
+    const ocultas = indicadoresSimulados.regioes.filter((r) => r.oculta);
+    expect(ocultas.length).toBeGreaterThanOrEqual(2);
+    for (const r of ocultas) {
+      expect(r.pacientes).toBeNull();
+      expect(r.pctAderentesManual).toBeNull();
+      expect(r.pctAderentesContinuo).toBeNull();
+      expect(r.diasSemRemedioManualMes).toBeNull();
+      expect(r.diasSemRemedioContinuoMes).toBeNull();
+    }
   });
 });
