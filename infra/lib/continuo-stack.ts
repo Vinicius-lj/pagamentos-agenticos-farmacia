@@ -5,6 +5,9 @@ import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations
 import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import type { Construct } from "constructs";
 import { AgenteEFarmacias } from "./agente-e-farmacias.js";
+import { Chaves } from "./chaves.js";
+import { Compras } from "./compras.js";
+import { Dados } from "./dados.js";
 
 const codigoBackend = fileURLToPath(new URL("../../backend/src", import.meta.url));
 
@@ -28,8 +31,16 @@ export class ContinuoStack extends Stack {
       integration: new HttpLambdaIntegration("SaudeIntegracao", saude),
     });
 
-    // Trocar pelo Serviço de Compras real quando a frente 2 estiver pronta.
-    new AgenteEFarmacias(this, "Frente3", { codigo });
+    const { tabelas } = new Dados(this, "Dados");
+    const { chaves } = new Chaves(this, "Chaves");
+
+    const compras = new Compras(this, "Compras", { tabelas, chaves });
+    const frente3 = new AgenteEFarmacias(this, "Frente3", {
+      codigo,
+      compras: compras.servico,
+      reconciliador: compras.reconciliador,
+    });
+    if (frente3.iniciador) compras.retomarCom(frente3.iniciador);
 
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
   }
