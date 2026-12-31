@@ -1,0 +1,643 @@
+{
+  "periodoTexto": "6 meses (180 dias · 30 seeds)",
+  "dadosSimulados": true,
+  "usaLlm": false,
+  "metodoNota": "Simulação pareada com regra determinística em código, sem uso de LLM. A coorte de 100 pacientes é fixa; as 30 seeds variam apenas comportamento e mercado.",
+  "populacaoSimulada": 100,
+  "horizonteDias": 180,
+  "totalMeses": 6,
+  "quantidadeSeeds": 30,
+  "limiarAdesaoPercentual": 80,
+  "minimoPacientesVisivel": 10,
+  "totalCompras": 609,
+  "totalComprasManualMedia": 538.1,
+  "totalComprasContinuoMedia": 609.3,
+  "pctAderentesManual": {
+    "media": 71.93,
+    "minimo": 60.0,
+    "maximo": 82.0
+  },
+  "pctAderentesContinuo": {
+    "media": 96.97,
+    "minimo": 94.0,
+    "maximo": 100.0
+  },
+  "diasSemRemedioManualMes": {
+    "media": 3.75,
+    "minimo": 2.37,
+    "maximo": 4.84
+  },
+  "diasSemRemedioContinuoMes": {
+    "media": 0.49,
+    "minimo": 0.29,
+    "maximo": 0.72
+  },
+  "gastoMedioManualCentavos": {
+    "media": 4176.0,
+    "minimo": 4094.0,
+    "maximo": 4258.0
+  },
+  "gastoMedioContinuoCentavos": {
+    "media": 4002.0,
+    "minimo": 3841.0,
+    "maximo": 4192.0
+  },
+  "gastoTotalPacienteManualCentavos": {
+    "media": 22469.0,
+    "minimo": 21489.0,
+    "maximo": 23193.0
+  },
+  "gastoTotalPacienteContinuoCentavos": {
+    "media": 24386.0,
+    "minimo": 22662.0,
+    "maximo": 25699.0
+  },
+  "estoqueInicialMedioComprimidos": 11.93,
+  "estoqueFinalMedioManualComprimidos": 14.4,
+  "estoqueFinalMedioContinuoComprimidos": 13.54,
+  "pedidosEmTransitoFimManualMedia": 4.87,
+  "pedidosEmTransitoFimContinuoMedia": 13.7,
+  "comprimidosEntreguesMedioManual": 159.97,
+  "comprimidosEntreguesMedioContinuo": 178.67,
+  "comprimidosConsumidosMedioManual": 157.5,
+  "comprimidosConsumidosMedioContinuo": 177.06,
+  "revogacoesContinuoMedia": 8.27,
+  "desistenciasContinuoMedia": 4.87,
+  "falhasEntregaContinuoMedia": 20.23,
+  "explicacaoCompras": "Em 180 dias, cada paciente consome no máximo 180 comprimidos (6 caixas de 30). No Contínuo, os pedidos somam em média 609,3 compras por 100 pacientes porque o gatilho de recompra dispara com ≤ 7 dias de estoque: em média 13,54 comprimidos sobram em casa ao fim do dia 180 e 13,70 pedidos seguem em trânsito (partindo de 11,93 comprimidos iniciais, 178,67 entregues e 177,06 consumidos por paciente). No manual, sobram 14,40 comprimidos e 4,87 pedidos em trânsito.",
+  "limitacoes": [
+    "A estimativa financeira anualiza para 12 meses uma diferença de adesão medida em 6 meses (180 dias).",
+    "Os dias sem remédio no Contínuo crescem ao longo dos meses (do Mês 1 ao Mês 6) conforme acumulam revogações e desistências, o que pode reduzir o ganho em horizontes maiores.",
+    "A simulação mede disponibilidade e posse do remédio em casa, não se o paciente efetivamente tomou o comprimido.",
+    "A adesão manual medida decorre diretamente das proporções de perfil escolhidas (72% pontual, 16% atraso curto, 12% abandono) e dos intervalos de atraso assumidos."
+  ],
+  "evolucaoMensal": [
+    {
+      "mes": "Mês 1",
+      "diasSemRemedioManual": 4.38,
+      "diasSemRemedioContinuo": 0.17
+    },
+    {
+      "mes": "Mês 2",
+      "diasSemRemedioManual": 3.35,
+      "diasSemRemedioContinuo": 0.27
+    },
+    {
+      "mes": "Mês 3",
+      "diasSemRemedioManual": 3.52,
+      "diasSemRemedioContinuo": 0.45
+    },
+    {
+      "mes": "Mês 4",
+      "diasSemRemedioManual": 3.58,
+      "diasSemRemedioContinuo": 0.62
+    },
+    {
+      "mes": "Mês 5",
+      "diasSemRemedioManual": 4.1,
+      "diasSemRemedioContinuo": 0.72
+    },
+    {
+      "mes": "Mês 6",
+      "diasSemRemedioManual": 3.56,
+      "diasSemRemedioContinuo": 0.72
+    }
+  ],
+  "regioes": [
+    {
+      "regiao": "Sudeste",
+      "oculta": false,
+      "pacientes": 48,
+      "pctAderentesManual": 70.62,
+      "pctAderentesContinuo": 97.36,
+      "diasSemRemedioManualMes": 3.85,
+      "diasSemRemedioContinuoMes": 0.47
+    },
+    {
+      "regiao": "Nordeste",
+      "oculta": false,
+      "pacientes": 24,
+      "pctAderentesManual": 72.08,
+      "pctAderentesContinuo": 97.78,
+      "diasSemRemedioManualMes": 3.73,
+      "diasSemRemedioContinuoMes": 0.4
+    },
+    {
+      "regiao": "Sul",
+      "oculta": false,
+      "pacientes": 14,
+      "pctAderentesManual": 75.0,
+      "pctAderentesContinuo": 95.48,
+      "diasSemRemedioManualMes": 3.42,
+      "diasSemRemedioContinuoMes": 0.62
+    },
+    {
+      "regiao": "Centro-Oeste",
+      "oculta": true,
+      "pacientes": null,
+      "pctAderentesManual": null,
+      "pctAderentesContinuo": null,
+      "diasSemRemedioManualMes": null,
+      "diasSemRemedioContinuoMes": null
+    },
+    {
+      "regiao": "Norte",
+      "oculta": true,
+      "pacientes": null,
+      "pctAderentesManual": null,
+      "pctAderentesContinuo": null,
+      "diasSemRemedioManualMes": null,
+      "diasSemRemedioContinuoMes": null
+    }
+  ],
+  "sensibilidade": [
+    {
+      "id": "base",
+      "titulo": "Base (não adesão manual ≤ 30,8%)",
+      "descricao": "72% pontual, 16% atraso curto, 12% abandono por semanas; limite R$ 45,00; Contínuo com 8% revogação, 5% desistência e 4% falha de entrega.",
+      "desfavoravelAoContinuo": false,
+      "parametros": {
+        "propPontual": 0.72,
+        "propAtrasoCurto": 0.16,
+        "propAbandono": 0.12,
+        "limitePorCompraCentavos": 4500,
+        "multiplicadorPreco": 1.0,
+        "probFaltaAlfa": 0.08,
+        "probFaltaBeta": 0.1,
+        "acrescimoPrazoDias": 0,
+        "probAprovarExcecao": 0.7,
+        "atrasoAprovacaoMin": 1,
+        "atrasoAprovacaoMax": 4,
+        "probRevogacao6m": 0.08,
+        "probDesistencia6m": 0.05,
+        "probFalhaEntrega": 0.04
+      },
+      "pctAderentesManual": {
+        "media": 71.93,
+        "minimo": 60.0,
+        "maximo": 82.0
+      },
+      "pctAderentesContinuo": {
+        "media": 96.97,
+        "minimo": 94.0,
+        "maximo": 100.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 3.75,
+        "minimo": 2.37,
+        "maximo": 4.84
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 0.49,
+        "minimo": 0.29,
+        "maximo": 0.72
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4176.0,
+        "minimo": 4094.0,
+        "maximo": 4258.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4002.0,
+        "minimo": 3841.0,
+        "maximo": 4192.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 22469.0,
+        "minimo": 21489.0,
+        "maximo": 23193.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 24386.0,
+        "minimo": 22662.0,
+        "maximo": 25699.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.2503999999999999,
+        "internacoesEvitadasAno": 9.389999999999995,
+        "economiaAnualReais": 75119.99999999996,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": -44880.000000000044,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.3993610223642175,
+        "mensalidadeEquilibrioReais": 6.259999999999996
+      }
+    },
+    {
+      "id": "base_anterior",
+      "titulo": "Base anterior (50/30/20 — não adesão > 30,8%)",
+      "descricao": "Cenário original preservado para transparência: 50% pontual, 30% atraso curto, 20% abandono por semanas (com as mesmas fricções no Contínuo).",
+      "desfavoravelAoContinuo": false,
+      "parametros": {
+        "propPontual": 0.5,
+        "propAtrasoCurto": 0.3,
+        "propAbandono": 0.2,
+        "limitePorCompraCentavos": 4500,
+        "multiplicadorPreco": 1.0,
+        "probFaltaAlfa": 0.08,
+        "probFaltaBeta": 0.1,
+        "acrescimoPrazoDias": 0,
+        "probAprovarExcecao": 0.7,
+        "atrasoAprovacaoMin": 1,
+        "atrasoAprovacaoMax": 4,
+        "probRevogacao6m": 0.08,
+        "probDesistencia6m": 0.05,
+        "probFalhaEntrega": 0.04
+      },
+      "pctAderentesManual": {
+        "media": 50.4,
+        "minimo": 39.0,
+        "maximo": 60.0
+      },
+      "pctAderentesContinuo": {
+        "media": 96.43,
+        "minimo": 92.0,
+        "maximo": 99.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 5.88,
+        "minimo": 4.85,
+        "maximo": 6.88
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 0.58,
+        "minimo": 0.27,
+        "maximo": 1.12
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4150.0,
+        "minimo": 4070.0,
+        "maximo": 4227.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4001.0,
+        "minimo": 3884.0,
+        "maximo": 4128.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 20490.0,
+        "minimo": 19659.0,
+        "maximo": 21426.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 24298.0,
+        "minimo": 23015.0,
+        "maximo": 25262.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.4603000000000001,
+        "internacoesEvitadasAno": 17.261250000000004,
+        "economiaAnualReais": 138090.00000000003,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": 18090.00000000003,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.2172496198131653,
+        "mensalidadeEquilibrioReais": 11.507500000000002
+      }
+    },
+    {
+      "id": "manual_aderente",
+      "titulo": "Manual já aderente",
+      "descricao": "85% pontual, 10% atraso curto, 5% abandono por semanas.",
+      "desfavoravelAoContinuo": true,
+      "parametros": {
+        "propPontual": 0.85,
+        "propAtrasoCurto": 0.1,
+        "propAbandono": 0.05,
+        "limitePorCompraCentavos": 4500,
+        "multiplicadorPreco": 1.0,
+        "probFaltaAlfa": 0.08,
+        "probFaltaBeta": 0.1,
+        "acrescimoPrazoDias": 0,
+        "probAprovarExcecao": 0.7,
+        "atrasoAprovacaoMin": 1,
+        "atrasoAprovacaoMax": 4,
+        "probRevogacao6m": 0.08,
+        "probDesistencia6m": 0.05,
+        "probFalhaEntrega": 0.04
+      },
+      "pctAderentesManual": {
+        "media": 84.63,
+        "minimo": 78.0,
+        "maximo": 96.0
+      },
+      "pctAderentesContinuo": {
+        "media": 97.33,
+        "minimo": 92.0,
+        "maximo": 100.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 2.38,
+        "minimo": 1.11,
+        "maximo": 3.09
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 0.45,
+        "minimo": 0.14,
+        "maximo": 0.92
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4149.0,
+        "minimo": 4053.0,
+        "maximo": 4238.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4008.0,
+        "minimo": 3836.0,
+        "maximo": 4145.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 23564.0,
+        "minimo": 22816.0,
+        "maximo": 24832.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 24461.0,
+        "minimo": 23408.0,
+        "maximo": 25519.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.12700000000000003,
+        "internacoesEvitadasAno": 4.762500000000001,
+        "economiaAnualReais": 38100.00000000001,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": -81900.0,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.7874015748031494,
+        "mensalidadeEquilibrioReais": 3.1750000000000007
+      }
+    },
+    {
+      "id": "limite_apertado_preco_alto",
+      "titulo": "Limite apertado e preços altos",
+      "descricao": "Limite R$ 40,00, preços +12%, aprovação de exceção cai para 40% (2–6 dias).",
+      "desfavoravelAoContinuo": true,
+      "parametros": {
+        "propPontual": 0.72,
+        "propAtrasoCurto": 0.16,
+        "propAbandono": 0.12,
+        "limitePorCompraCentavos": 4000,
+        "multiplicadorPreco": 1.12,
+        "probFaltaAlfa": 0.08,
+        "probFaltaBeta": 0.1,
+        "acrescimoPrazoDias": 0,
+        "probAprovarExcecao": 0.4,
+        "atrasoAprovacaoMin": 2,
+        "atrasoAprovacaoMax": 6,
+        "probRevogacao6m": 0.08,
+        "probDesistencia6m": 0.05,
+        "probFalhaEntrega": 0.04
+      },
+      "pctAderentesManual": {
+        "media": 73.7,
+        "minimo": 65.0,
+        "maximo": 81.0
+      },
+      "pctAderentesContinuo": {
+        "media": 91.57,
+        "minimo": 85.0,
+        "maximo": 97.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 3.54,
+        "minimo": 2.81,
+        "maximo": 4.54
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 2.11,
+        "minimo": 1.64,
+        "maximo": 2.82
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4578.0,
+        "minimo": 4502.0,
+        "maximo": 4656.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4587.0,
+        "minimo": 4478.0,
+        "maximo": 4695.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 24853.0,
+        "minimo": 23633.0,
+        "maximo": 25873.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 26241.0,
+        "minimo": 25210.0,
+        "maximo": 27123.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.17869999999999991,
+        "internacoesEvitadasAno": 6.701249999999996,
+        "economiaAnualReais": 53609.99999999997,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": -66390.00000000003,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.5595970900951318,
+        "mensalidadeEquilibrioReais": 4.467499999999998
+      }
+    },
+    {
+      "id": "faltas_e_entrega_lenta",
+      "titulo": "Faltas frequentes e entrega lenta",
+      "descricao": "30% de falta em ambas as farmácias e +2 dias no prazo de entrega.",
+      "desfavoravelAoContinuo": true,
+      "parametros": {
+        "propPontual": 0.72,
+        "propAtrasoCurto": 0.16,
+        "propAbandono": 0.12,
+        "limitePorCompraCentavos": 4500,
+        "multiplicadorPreco": 1.0,
+        "probFaltaAlfa": 0.3,
+        "probFaltaBeta": 0.3,
+        "acrescimoPrazoDias": 2,
+        "probAprovarExcecao": 0.7,
+        "atrasoAprovacaoMin": 1,
+        "atrasoAprovacaoMax": 4,
+        "probRevogacao6m": 0.08,
+        "probDesistencia6m": 0.05,
+        "probFalhaEntrega": 0.04
+      },
+      "pctAderentesManual": {
+        "media": 70.8,
+        "minimo": 59.0,
+        "maximo": 86.0
+      },
+      "pctAderentesContinuo": {
+        "media": 97.0,
+        "minimo": 93.0,
+        "maximo": 100.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 4.8,
+        "minimo": 3.16,
+        "maximo": 5.77
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 0.82,
+        "minimo": 0.43,
+        "maximo": 1.28
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4225.0,
+        "minimo": 4122.0,
+        "maximo": 4374.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4075.0,
+        "minimo": 3960.0,
+        "maximo": 4193.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 22014.0,
+        "minimo": 20429.0,
+        "maximo": 23686.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 24480.0,
+        "minimo": 23416.0,
+        "maximo": 25906.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.262,
+        "internacoesEvitadasAno": 9.825,
+        "economiaAnualReais": 78600.0,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": -41400.0,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.3816793893129771,
+        "mensalidadeEquilibrioReais": 6.55
+      }
+    },
+    {
+      "id": "continuo_mais_friccao",
+      "titulo": "Contínuo com mais fricção",
+      "descricao": "15% revogação, 10% desistência e 10% falha de entrega no Contínuo.",
+      "desfavoravelAoContinuo": true,
+      "parametros": {
+        "propPontual": 0.72,
+        "propAtrasoCurto": 0.16,
+        "propAbandono": 0.12,
+        "limitePorCompraCentavos": 4500,
+        "multiplicadorPreco": 1.0,
+        "probFaltaAlfa": 0.08,
+        "probFaltaBeta": 0.1,
+        "acrescimoPrazoDias": 0,
+        "probAprovarExcecao": 0.7,
+        "atrasoAprovacaoMin": 1,
+        "atrasoAprovacaoMax": 4,
+        "probRevogacao6m": 0.15,
+        "probDesistencia6m": 0.1,
+        "probFalhaEntrega": 0.1
+      },
+      "pctAderentesManual": {
+        "media": 73.33,
+        "minimo": 65.0,
+        "maximo": 80.0
+      },
+      "pctAderentesContinuo": {
+        "media": 93.93,
+        "minimo": 91.0,
+        "maximo": 98.0
+      },
+      "diasSemRemedioManualMes": {
+        "media": 3.56,
+        "minimo": 2.67,
+        "maximo": 4.35
+      },
+      "diasSemRemedioContinuoMes": {
+        "media": 0.99,
+        "minimo": 0.61,
+        "maximo": 1.39
+      },
+      "gastoMedioManualCentavos": {
+        "media": 4170.0,
+        "minimo": 4075.0,
+        "maximo": 4266.0
+      },
+      "gastoMedioContinuoCentavos": {
+        "media": 4022.0,
+        "minimo": 3940.0,
+        "maximo": 4104.0
+      },
+      "gastoTotalPacienteManualCentavos": {
+        "media": 22602.0,
+        "minimo": 21554.0,
+        "maximo": 23555.0
+      },
+      "gastoTotalPacienteContinuoCentavos": {
+        "media": 24141.0,
+        "minimo": 23050.0,
+        "maximo": 24787.0
+      },
+      "viabilidadePadrao": {
+        "ehEstimativa": true,
+        "ganhoAderencia": 0.20600000000000007,
+        "internacoesEvitadasAno": 7.725000000000003,
+        "economiaAnualReais": 61800.00000000003,
+        "custoProgramaAnualReais": 120000.0,
+        "saldoAnualReais": -58199.99999999997,
+        "internacoesEquilibrioAno": 15.0,
+        "internacoesEquilibrioMes": 1.25,
+        "reducaoEquilibrio": 0.4854368932038833,
+        "mensalidadeEquilibrioReais": 5.150000000000002
+      }
+    }
+  ],
+  "hipoteses": {
+    "coorteFixa": true,
+    "totalRegioes": 5,
+    "regioesOcultas": 2,
+    "notaAlteracaoBase": "O cenário base foi alterado após ver os resultados da primeira execução, porque a justificativa original estava errada: ela comparava a proporção do perfil de abandono (20%) com o benchmark de 30,8% de baixa adesão (Tavares et al., 2016 / PNAUM), mas a não adesão manual medida (pacientes com menos de 80% dos dias cobertos) chegou a 48,43%. No novo cenário base (72% pontual, 16% atraso curto, 12% abandono), a não adesão manual medida fica em até 30,8%. O cenário anterior (50/30/20) foi mantido visível na tabela de sensibilidade.",
+    "justificativaAbandono": "No novo cenário base (72% pontual, 16% atraso curto, 12% abandono por 14 a 42 dias após zerar), a calibração mira manter a não adesão manual medida (soma de atrasos e abandonos que deixam o paciente abaixo de 80% de cobertura) em até 30,8% (Tavares et al., 2016 / PNAUM). No Contínuo, foram incluídas fricções documentadas: revogação (8% em 6 meses, voltando ao comportamento manual), desistência (5% em 6 meses, hiato de 30 a 90 dias) e falha de entrega (4% dos pedidos, reentrega em 3 a 7 dias).",
+    "compraPropriaAposRecusa": true,
+    "descricaoCompraPropria": "Quando o paciente recusa a exceção acima do limite (ou não há oferta dentro do limite e ele não aprova), ele pode comprar por conta própria seguindo o seu perfil manual (pontual, atraso curto ou abandono), sem o limite de preço do mandato.",
+    "propPontualBase": 0.72,
+    "propAtrasoCurtoBase": 0.16,
+    "propAbandonoBase": 0.12,
+    "diasAbandonoMin": 14,
+    "diasAbandonoMax": 42,
+    "diasAtrasoCurtoMin": 3,
+    "diasAtrasoCurtoMax": 10,
+    "intervaloMinimoDias": 25,
+    "gatilhoContinuoDias": 7,
+    "limitePorCompraCentavosBase": 4500,
+    "probRevogacao6m": 0.08,
+    "probDesistencia6m": 0.05,
+    "probFalhaEntrega": 0.04
+  },
+  "viabilidadePadrao": {
+    "ehEstimativa": true,
+    "premissas": {
+      "pacientes": 1000,
+      "mensalidadeReais": 10.0,
+      "custoInternacaoReais": 8000.0,
+      "taxaInternacaoAnual": 0.15,
+      "reducaoEsperada": 0.25
+    },
+    "resultado": {
+      "ehEstimativa": true,
+      "ganhoAderencia": 0.2503999999999999,
+      "internacoesEvitadasAno": 9.389999999999995,
+      "economiaAnualReais": 75119.99999999996,
+      "custoProgramaAnualReais": 120000.0,
+      "saldoAnualReais": -44880.000000000044,
+      "internacoesEquilibrioAno": 15.0,
+      "internacoesEquilibrioMes": 1.25,
+      "reducaoEquilibrio": 0.3993610223642175,
+      "mensalidadeEquilibrioReais": 6.259999999999996
+    }
+  }
+}

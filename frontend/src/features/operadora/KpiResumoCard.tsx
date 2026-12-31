@@ -1,93 +1,98 @@
+import { formatarDecimalPtBr } from "../../domain/formatters";
+import type { MetricaFaixa } from "../../domain/types";
+
 interface KpiResumoCardProps {
-  diasManual: number;
-  diasContinuo: number;
+  pctManual: MetricaFaixa;
+  pctContinuo: MetricaFaixa;
   populacao: number;
+  limiarPercentual: number;
+  quantidadeSeeds: number;
+}
+
+function formatarFaixaPct(faixa: MetricaFaixa): string {
+  return `${formatarDecimalPtBr(faixa.minimo)}% – ${formatarDecimalPtBr(faixa.maximo)}%`;
 }
 
 /**
- * Componente isolado do KPI principal para facilitar evolução da fórmula
- * e da visualização sem impactar o restante do Painel da operadora.
+ * Hero executivo no mesmo vocabulário visual do Início do paciente
+ * (#231e54 + bandeja #352d70 + destaque #2dd4bf).
  */
 export function KpiResumoCard({
-  diasManual,
-  diasContinuo,
+  pctManual,
+  pctContinuo,
   populacao,
+  limiarPercentual,
+  quantidadeSeeds,
 }: KpiResumoCardProps) {
-  const colunas = 25;
-  const totalPontos = Math.max(0, Math.round(diasManual));
-  const linhas = Math.max(1, Math.ceil(totalPontos / colunas));
-  const passo = 15;
-  const raio = 5;
-  const largura = colunas * passo;
-  const altura = linhas * passo;
+  const deltaPp = pctContinuo.media - pctManual.media;
+  const sinalDelta = deltaPp >= 0 ? "+" : "";
 
   return (
-    <section className="card" aria-labelledby="kpi-principal-titulo">
-      <h2
-        id="kpi-principal-titulo"
-        style={{
-          fontSize: "32px",
-          fontWeight: 700,
-          lineHeight: 1.08,
-          color: "var(--color-text)",
-          margin: 0,
-        }}
-      >
-        Dias sem remédio por mês, em {populacao} pacientes
-      </h2>
-      <p className="card-subtitle">Cada bolinha cheia representa um dia sem remédio.</p>
-
-      <div className="kpi-compare-grid">
-        <div className="kpi-subbox manual">
-          <span className="kv-val-strong">Reposição manual</span>
-          <p className="kpi-big" style={{ color: "var(--color-text-muted)" }}>
-            {totalPontos}
+    <section className="card card-hero-dark op-hero" aria-labelledby="kpi-principal-titulo">
+      <div className="op-hero-grid">
+        <div className="op-hero-left">
+          <span className="op-hero-pill">Meta PDC ≥ {limiarPercentual}%</span>
+          <h2 id="kpi-principal-titulo" className="op-hero-title">
+            Pacientes com remédio em pelo menos {limiarPercentual}% dos dias
+          </h2>
+          <div className="op-hero-stat-row">
+            <p className="op-hero-big">{formatarDecimalPtBr(pctContinuo.media)}%</p>
+            <span className="op-hero-delta">
+              {sinalDelta}
+              {formatarDecimalPtBr(deltaPp)} p.p. vs. manual
+            </span>
+          </div>
+          <p className="op-hero-caption">
+            No programa Contínuo em {populacao} beneficiários, contra{" "}
+            {formatarDecimalPtBr(pctManual.media)}% na reposição manual nos últimos 6 meses.
           </p>
-          <svg
-            width={largura}
-            height={altura}
-            viewBox={`0 0 ${largura} ${altura}`}
-            style={{ maxWidth: "100%", height: "auto" }}
-            role="img"
-            aria-label={`${totalPontos} dias sem remédio por mês na reposição manual`}
-          >
-            {Array.from({ length: totalPontos }).map((_, idx) => {
-              const col = idx % colunas;
-              const row = Math.floor(idx / colunas);
-              return (
-                <circle
-                  key={idx}
-                  cx={raio + 1 + col * passo}
-                  cy={raio + 1 + row * passo}
-                  r={raio}
-                  fill="#64748B"
-                />
-              );
-            })}
-          </svg>
         </div>
 
-        <div className="kpi-subbox continuo">
-          <span className="kv-val-strong">Contínuo</span>
-          <p className="kpi-big" style={{ color: "var(--color-primary)" }}>
-            {diasContinuo < 1 ? "Menos de 1" : Math.round(diasContinuo)}
-          </p>
-          {diasContinuo < 1 && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span
-                aria-hidden="true"
-                style={{
-                  width: "12px",
-                  height: "12px",
-                  borderRadius: "999px",
-                  border: "2px solid var(--color-primary)",
-                  display: "inline-block",
-                  flexShrink: 0,
-                }}
-              />
-              <span className="small-note">A bolinha vazada indica menos de um dia.</span>
+        <div className="op-hero-tray">
+          <div className="op-hero-tray-head">
+            <span>Comparativo de cobertura</span>
+            <span>Meta: {limiarPercentual}%</span>
+          </div>
+
+          <div className="op-hero-bar-group">
+            <div className="op-hero-bar-label">
+              <span>Programa Contínuo</span>
+              <strong>{formatarDecimalPtBr(pctContinuo.media)}%</strong>
             </div>
-          )}
+            <div className="op-hero-track" aria-hidden="true">
+              <div
+                className="op-hero-target-line"
+                style={{ left: `${limiarPercentual}%` }}
+              />
+              <div
+                className="op-hero-fill-continuo"
+                style={{ width: `${Math.min(100, Math.max(0, pctContinuo.media))}%` }}
+              />
+            </div>
+            <span className="op-hero-bar-note">
+              Faixa ({quantidadeSeeds} seeds): {formatarFaixaPct(pctContinuo)}
+            </span>
+          </div>
+
+          <div className="op-hero-bar-group">
+            <div className="op-hero-bar-label">
+              <span>Reposição manual</span>
+              <strong>{formatarDecimalPtBr(pctManual.media)}%</strong>
+            </div>
+            <div className="op-hero-track" aria-hidden="true">
+              <div
+                className="op-hero-target-line"
+                style={{ left: `${limiarPercentual}%` }}
+              />
+              <div
+                className="op-hero-fill-manual"
+                style={{ width: `${Math.min(100, Math.max(0, pctManual.media))}%` }}
+              />
+            </div>
+            <span className="op-hero-bar-note">
+              Faixa ({quantidadeSeeds} seeds): {formatarFaixaPct(pctManual)}
+            </span>
+          </div>
         </div>
       </div>
     </section>

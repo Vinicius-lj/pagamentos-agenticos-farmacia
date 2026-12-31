@@ -1,23 +1,45 @@
-import type { RegiaoBruta, RegiaoProtegida } from "./types";
+import type { RegiaoProtegida } from "./types";
 
-/** Regra LGPD do Contínuo: grupos com menos de 10 pacientes nunca exibem métricas. */
-export const MINIMO_PACIENTES_VISIVEL = 10;
+export const TEXTO_GRUPO_OCULTO = "Oculto para proteger a privacidade";
 
-export function aplicarPrivacidadeRegioes(regioes: RegiaoBruta[]): RegiaoProtegida[] {
-  return regioes.map((item) => {
-    if (item.pacientes < MINIMO_PACIENTES_VISIVEL) {
-      return {
-        regiao: item.regiao,
-        oculta: true,
-        pacientes: null,
-        diasSemRemedioMes: null,
-      };
-    }
+export type ExibicaoRegiao =
+  | { regiao: string; oculta: true; mensagem: string }
+  | {
+      regiao: string;
+      oculta: false;
+      pacientes: number;
+      pctAderentesManual: number;
+      pctAderentesContinuo: number;
+      diasSemRemedioManualMes: number;
+      diasSemRemedioContinuoMes: number;
+    };
+
+/**
+ * Apenas formata o resultado que já chega suprimido do backend.
+ * Nenhuma regra de ocultação ou limiar de pacientes roda no navegador.
+ */
+export function descreverRegiao(item: RegiaoProtegida): ExibicaoRegiao {
+  if (
+    item.oculta ||
+    item.pacientes === null ||
+    item.pctAderentesManual === null ||
+    item.pctAderentesContinuo === null ||
+    item.diasSemRemedioManualMes === null ||
+    item.diasSemRemedioContinuoMes === null
+  ) {
     return {
       regiao: item.regiao,
-      oculta: false,
-      pacientes: item.pacientes,
-      diasSemRemedioMes: item.diasSemRemedioMes,
+      oculta: true,
+      mensagem: TEXTO_GRUPO_OCULTO,
     };
-  });
+  }
+  return {
+    regiao: item.regiao,
+    oculta: false,
+    pacientes: item.pacientes,
+    pctAderentesManual: item.pctAderentesManual,
+    pctAderentesContinuo: item.pctAderentesContinuo,
+    diasSemRemedioManualMes: item.diasSemRemedioManualMes,
+    diasSemRemedioContinuoMes: item.diasSemRemedioContinuoMes,
+  };
 }

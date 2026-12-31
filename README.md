@@ -539,19 +539,81 @@ O paciente vê o produto, a farmácia e o valor exatos e confirma com MFA. O bac
 
 ## 7. KPI e viabilidade
 
-### KPI principal
+> **Declaração de método:** os resultados abaixo vêm de uma **simulação pareada com regra determinística em código, sem uso de LLM** (`scripts/simular_kpi.py`). O agente com LLM foi avaliado separadamente em `avaliar_agente.py` (21/21 decisões esperadas). Todos os números daqui e do painel da operadora são gerados pelo mesmo script (`backend/src/continuo/indicadores/resultado_simulado.json` e `frontend/src/services/indicadoresSimulados.json`), sem contagens ou métricas de grupos ocultos em nenhum dos arquivos nem no bundle do frontend.
 
-**Dias sem remédio por paciente ao mês.** Quanto menor, melhor.
+> **Alteração transparente do cenário base:** o cenário base foi trocado **após ver os resultados da primeira execução**, porque a justificativa original estava errada — ela comparava a proporção do perfil de abandono (20%) com o benchmark de 30,8% de baixa adesão ([Tavares et al., 2016](https://revistas.usp.br/rsp/es/article/view/126589)), mas a **não adesão manual medida** (pacientes abaixo de 80% de cobertura) chegou a 48,43%. No novo cenário base (72% pontual, 16% atraso curto, 12% abandono), a não adesão manual medida é **28,07%** (≤ 30,8%). O cenário anterior (`50/30/20`) permanece visível na tabela de sensibilidade. Nada foi ajustado para tornar o saldo da operadora positivo.
 
-Vamos comparar a recompra manual com o Contínuo **nos mesmos pacientes simulados**, com os mesmos preços, prazos, faltas e consumo.
+### KPI principal e indicadores de apoio
 
-| | Compra manual | Contínuo | Variação |
-|---|---:|---:|---:|
-| Dias sem remédio por paciente ao mês | *(preencher)* | *(preencher)* | *(preencher)* |
+- **KPI principal:** **% de pacientes com remédio em pelo menos 80% dos dias** (mínimo de 144 em 180 dias).
+- **Indicadores de apoio:** dias sem remédio por paciente ao mês, gasto médio por compra e **gasto total por paciente em 6 meses**.
 
-- **Amostra planejada:** 100 pacientes simulados, por 6 meses.
-- **Hipóteses a documentar:** atraso na recompra manual, prazos de entrega, faltas nas farmácias e consumo diário.
-- **Controle de qualidade:** acompanhar também o gasto médio por compra, para verificar se a melhora não veio de preços maiores.
+Coorte **fixa** de 100 pacientes em 5 regiões (com 2 regiões ocultadas no backend: `Norte` por supressão primária `< 10` e `Centro-Oeste` por supressão complementar contra subtração; contagens brutas não vão para o JSON nem para o bundle), por 180 dias (6 meses), com **30 seeds** variando apenas comportamento e mercado (mesmas ofertas diárias nos dois regimes).
+
+| Indicador (cenário base, 30 seeds) | Compra manual | Contínuo |
+|---|---:|---:|
+| **Pacientes com remédio em ≥ 80% dos dias** | **71,93%** (60,00–82,00%) | **96,97%** (94,00–100,00%) |
+| Não adesão manual medida (`< 80%`) | 28,07% | 3,03% |
+| Dias sem remédio por paciente ao mês | 3,75 (2,37–4,84) | 0,49 (0,29–0,72) |
+| **Gasto total por paciente (6 meses)** | **R$ 224,69** (R$ 214,89–R$ 231,93) | **R$ 243,86** (R$ 226,62–R$ 256,99) |
+| Gasto médio por compra (secundário) | R$ 41,76 (R$ 40,94–R$ 42,58) | R$ 40,02 (R$ 38,41–R$ 41,92) |
+| Compras médias em 6 meses (100 pacientes) | 538,1 | 609,3 |
+
+O gasto médio por compra é menor no Contínuo (R$ 40,02 vs R$ 41,76), mas o gasto total em 6 meses é maior (R$ 243,86 vs R$ 224,69) porque o paciente compra mais caixas e fica coberto por mais dias.
+
+### Por que 609,3 compras (e estoque sobrando ao fim dos 180 dias)?
+
+Em 180 dias, cada paciente consome no máximo 180 comprimidos (6 caixas de 30). Como o gatilho de recompra do Contínuo dispara com ≤ 7 dias de estoque, sempre há compras disparadas perto do fim da janela:
+
+| Balanço por paciente (180 dias, cenário base) | Manual | Contínuo |
+|---|---:|---:|
+| Estoque inicial médio em casa | 11,93 comp. | 11,93 comp. |
+| Comprimidos entregues (`caixas × 30`) | +159,97 comp. | +178,67 comp. |
+| Comprimidos consumidos | −157,50 comp. | −177,06 comp. |
+| **Estoque sobrando em casa (dia 180)** | **14,40 comp.** | **13,54 comp.** |
+| Pedidos ainda em trânsito (100 pac.) | 4,87 pedidos | 13,70 pedidos |
+
+*(Na primeira rodada sem fricções e com estoque inicial diferente, o total era 619 compras pelo mesmo motivo: recompra antecipada e pedidos em trânsito no dia 180.)*
+
+### Hipóteses documentadas
+
+- **Perfis na reposição manual (base atual):** 72% pontuais (recompram com 2–5 comprimidos; 15% de chance de esquecer até zerar e atrasar 1–2 dias), 16% com atraso curto (3–10 dias após zerar) e 12% com abandono por semanas (hiato de 14–42 dias após zerar).
+- **Mercado compartilhado:** Farmácia Alfa (base R$ 38,00 com frete, prazo 2–4 dias, falta 8%) e Farmácia Beta (base R$ 41,00 com frete, prazo 1–2 dias, falta 10%), com choque de preço em 10% dos dias (+18% a +30%).
+- **Regra do Contínuo:** gatilho com ≤ 7 dias de estoque, intervalo mínimo de 25 dias, limite base de R$ 45,00, recomendação de espera quando todas as opções subiram mais de 15% com folga, e exceção de aprovação acima do limite (resposta em 1–4 dias; 70% de aprovação no base).
+- **Compra por conta própria após recusa de exceção:** quando o paciente recusa a exceção acima do limite (ou não há oferta dentro do limite e ele não aprova), ele pode comprar por conta própria seguindo o seu perfil manual, sem o limite de preço do mandato. Nenhum outro parâmetro foi alterado.
+- **Fricções no Contínuo (hipóteses base):** **revogação** de 8% em 6 meses (volta ao comportamento manual do mesmo paciente; pedido já pago continua chegando), **desistência** de 5% em 6 meses (hiato de 30–90 dias) e **falha de entrega** de 4% dos pedidos (reentrega em 3–7 dias, sem nova cobrança). No cenário base, isso gerou em média 8,27 revogações, 4,87 desistências e 20,23 falhas de entrega por seed.
+
+### Antes e depois: Limite apertado e preços altos
+
+Efeito isolado de permitir que o paciente compre por conta própria (seguindo o perfil manual) quando recusa a exceção acima do limite — nenhum outro parâmetro foi alterado:
+
+| `limite_apertado_preco_alto` (30 seeds) | Antes (sem compra própria) | Depois (com compra própria) |
+|---|---:|---:|
+| Manual ≥ 80% | 73,70% (65,00–81,00%) | 73,70% (65,00–81,00%) |
+| **Contínuo ≥ 80%** | **56,20%** (37,00–67,00%) | **91,57%** (85,00–97,00%) |
+| Dias sem remédio/mês (M vs C) | 3,54 vs 5,91 | 3,54 vs 2,11 |
+| Gasto total 6m/pac. (M vs C) | R$ 248,53 vs R$ 225,66 | R$ 248,53 vs R$ 262,41 |
+| Saldo anual operadora (est.) | −R$ 172.500,00 | −R$ 66.390,00 |
+
+### Análise de sensibilidade (30 seeds cada)
+
+| Cenário | Manual ≥ 80% | Contínuo ≥ 80% | Dias/mês (M vs C) | Gasto 6m/pac. (M vs C) | Saldo anual operadora (est.) |
+|---|---:|---:|---:|---:|---:|
+| Base (não adesão manual ≤ 30,8%) | 71,93% (60,00–82,00%) | 96,97% (94,00–100,00%) | 3,75 vs 0,49 | R$ 224,69 vs R$ 243,86 | **−R$ 44.880,00** |
+| Base anterior (`50/30/20`, > 30,8%) | 50,40% (39,00–60,00%) | 96,43% (92,00–99,00%) | 5,88 vs 0,58 | R$ 204,90 vs R$ 242,98 | R$ 18.090,00 |
+| Manual já aderente (`85/10/5`)* | 84,63% (78,00–96,00%) | 97,33% (92,00–100,00%) | 2,38 vs 0,45 | R$ 235,64 vs R$ 244,61 | **−R$ 81.900,00** |
+| Limite apertado (R$ 40) e preços +12%* | 73,70% (65,00–81,00%) | 91,57% (85,00–97,00%) | 3,54 vs 2,11 | R$ 248,53 vs R$ 262,41 | **−R$ 66.390,00** |
+| Faltas (30%) e entrega +2 dias* | 70,80% (59,00–86,00%) | 97,00% (93,00–100,00%) | 4,80 vs 0,82 | R$ 220,14 vs R$ 244,80 | **−R$ 41.400,00** |
+| Contínuo com mais fricção (15/10/10)* | 73,33% (65,00–80,00%) | 93,93% (91,00–98,00%) | 3,56 vs 0,99 | R$ 226,02 vs R$ 241,41 | **−R$ 58.200,00** |
+
+*\* Cenários desfavoráveis ao Contínuo. Saldo calculado com as premissas padrão abaixo (sempre estimativa).*
+
+### Limitações da simulação
+
+- A estimativa financeira **anualiza para 12 meses** uma diferença de adesão medida em **6 meses** (180 dias).
+- Os **dias sem remédio no Contínuo crescem ao longo dos meses** (`0,17` no Mês 1 → `0,27` → `0,45` → `0,62` → `0,72` → `0,72` no Mês 6) conforme acumulam revogações e desistências, o que pode reduzir o ganho em horizontes maiores.
+- A simulação mede **disponibilidade e posse do remédio em casa**, não se o paciente efetivamente tomou o comprimido.
+- A **adesão manual medida** decorre diretamente das proporções de perfil escolhidas (`72/16/12`) e dos intervalos de atraso assumidos.
 
 ### Custo de operação
 
@@ -566,13 +628,23 @@ Volume de referência: 1.000 pacientes ativos. O valor dos remédios fica fora d
 | Implantação, dividida pelos meses de contrato | *(preencher)* |
 | Suporte | *(preencher)* |
 
-### Quando compensa
+### Quando compensa (estimativa)
 
-**Para a operadora.** Exemplo com valores hipotéticos: 1.000 pacientes a R$ 10 por mês custam R$ 10.000. Se uma internação custar R$ 8.000, o benefício se paga ao evitar **1,25 internação por mês** nesse grupo. Abaixo disso, a economia com internações não cobre a mensalidade.
+Fórmula anual usada no backend (`viabilidade.py`) e no painel com premissas editáveis (`viabilidade.ts`):
 
-**Para o Contínuo.** O mínimo de pacientes é o custo fixo mensal dividido pela diferença entre a mensalidade e o custo variável por paciente.
+- **Economia anual (estimativa):** `pacientes × (% aderentes no Contínuo − % no manual) × taxaInternacao × reducaoEsperada × custoInternacao`
+- **Custo anual do programa:** `pacientes × mensalidade × 12`
+- **Saldo anual (estimativa):** `economia anual − custo anual` *(mantido negativo quando o custo supera a economia)*
 
-O MVP mede dias sem remédio, e **não comprova redução de internações**. Essa relação precisaria ser testada em um piloto com a operadora.
+Exemplo com as premissas padrão (**estimativa**, com a diferença de adesão do novo cenário base): 1.000 pacientes, mensalidade de R$ 10,00/mês, internação de R$ 8.000,00, taxa anual de internação de 15% e redução esperada de 25%:
+
+- Internações evitadas/ano (estimativa): **9,39**
+- Economia anual (estimativa): **R$ 75.120,00**
+- Custo anual do programa: **R$ 120.000,00**
+- Saldo anual (estimativa): **−R$ 44.880,00**
+- Ponto de equilíbrio: **1,25 internação/mês** (15,00/ano), ou redução esperada de **39,9%**, ou mensalidade de até **R$ 6,26/paciente/mês**
+
+O MVP mede cobertura de remédio na simulação e **não comprova redução de internações**. Essa relação precisaria ser testada em um piloto com a operadora.
 
 ---
 
@@ -647,7 +719,7 @@ cd ../frontend
 npm test
 ```
 
-**Planejado:** `test_privacidade.py`. Os demais estão prontos.
+Todos os testes abaixo estão prontos.
 
 | Arquivo | O que verifica |
 |---|---|
@@ -668,7 +740,8 @@ npm test
 | `test_excecao.py` | Aprovação vale uma vez e somente para o valor exibido. |
 | `test_scripts_demo.py` | Os scripts de cadastro e dos três cenários, com o Serviço de Compras completo. |
 | `test_identidade.py` | O usuário vem do token, e a confirmação com segundo fator é recente. |
-| `test_privacidade.py` | Operadora vê apenas dados agregados e grupos com 10 pacientes ou mais. |
+| `test_privacidade.py` | Operadora vê apenas dados agregados, grupos < 10 e supressão complementar contra subtração no backend. |
+| `test_simulacao.py` | Coorte fixa, 30 seeds sem LLM, cenários desfavoráveis, paridade da fórmula de viabilidade e sincronia dos JSONs. |
 
 A mudança de escolha do agente conforme o contexto é avaliada à parte, com o modelo real e casos repetidos, pois a resposta pode variar. Exige acesso ao Bedrock e gera custo:
 
