@@ -10,6 +10,7 @@ import { Compras } from "./compras.js";
 import { Dados } from "./dados.js";
 import { Login } from "./login.js";
 import { Mandatos } from "./mandatos.js";
+import { Site } from "./site.js";
 
 const codigoBackend = fileURLToPath(new URL("../../backend/src", import.meta.url));
 
@@ -25,6 +26,7 @@ export class ContinuoStack extends Stack {
       code: codigo,
     });
 
+    const site = new Site(this, "Site");
     const { autorizador } = new Login(this, "Login");
     const identidade = new Function(this, "Identidade", {
       runtime: Runtime.PYTHON_3_12,
@@ -34,8 +36,8 @@ export class ContinuoStack extends Stack {
 
     const api = new HttpApi(this, "Api", {
       corsPreflight: {
-        // Desenvolvimento local. O endereço do Amplify entra quando o site for publicado.
-        allowOrigins: ["http://localhost:5173"],
+        // O site publicado e o desenvolvimento local.
+        allowOrigins: [site.url, "http://localhost:5173"],
         allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
         allowHeaders: ["authorization", "content-type"],
       },
