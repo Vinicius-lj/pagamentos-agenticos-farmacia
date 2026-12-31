@@ -1,22 +1,61 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAppServices } from "../../app/AppContext";
 import { AppShell } from "../../components/AppShell";
-import { ArrowRightIcon, InfoIcon, LockIcon } from "../../components/Icons";
+import { LockIcon } from "../../components/Icons";
 import { formatarDecimalPtBr, formatarMoeda } from "../../domain/formatters";
 import { descreverRegiao } from "../../domain/privacidade";
 import type { IndicadoresOperadora, MetricaFaixa } from "../../domain/types";
 import { calcularEstimativaViabilidade } from "../../domain/viabilidade";
+import { GraficoLacunasMensais } from "./GraficoLacunasMensais";
 import { KpiResumoCard } from "./KpiResumoCard";
 
-type AbaPainel = "executiva" | "viabilidade" | "metodologia";
+type AbaPainel = "geral" | "viabilidade" | "metodologia";
+type PresetId = "privada" | "altoRisco" | "conservador";
+
+interface PremissasInputs {
+  pacientes: string;
+  mensalidade: string;
+  custoInternacao: string;
+  taxaInternacaoPct: string;
+  reducaoEsperadaPct: string;
+}
+
+const PRESET_OPERADORA_PRIVADA: PremissasInputs = {
+  pacientes: "1000",
+  mensalidade: "8",
+  custoInternacao: "14000",
+  taxaInternacaoPct: "15",
+  reducaoEsperadaPct: "25",
+};
+
+const PRESET_ALTO_RISCO: PremissasInputs = {
+  pacientes: "1000",
+  mensalidade: "10",
+  custoInternacao: "16000",
+  taxaInternacaoPct: "22",
+  reducaoEsperadaPct: "30",
+};
 
 const formatadorBrl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
 
-function formatarReais(valor: number): string {
+function formatarReais(valor: number, mostrarSinalPositivo = false): string {
+  if (valor < 0) {
+    return `-${formatadorBrl.format(Math.abs(valor))}`;
+  }
+  if (mostrarSinalPositivo && valor > 0) {
+    return `+${formatadorBrl.format(valor)}`;
+  }
   return formatadorBrl.format(valor);
+}
+
+function formatarPctUmaCasa(valor: number): string {
+  return valor.toLocaleString("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 }
 
 function formatarFaixaDecimal(faixa: MetricaFaixa): string {
@@ -29,29 +68,35 @@ function lerNumero(texto: string, fallback: number): number {
   return Number.isFinite(valor) && valor >= 0 ? valor : fallback;
 }
 
+function numeroParaInput(valor: string, fallback: number, max: number): number {
+  const n = lerNumero(valor, fallback);
+  return Math.min(max, Math.max(0, n));
+}
+
 export function PainelOperadoraPage() {
   const { store } = useAppServices();
   const [dados, setDados] = useState<IndicadoresOperadora | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
-  const [abaAtiva, setAbaAtiva] = useState<AbaPainel>("executiva");
+  const [abaAtiva, setAbaAtiva] = useState<AbaPainel>("geral");
+  const [presetAtivo, setPresetAtivo] = useState<PresetId | null>("privada");
 
-  const [pacientesInput, setPacientesInput] = useState("1000");
-  const [mensalidadeInput, setMensalidadeInput] = useState("10");
-  const [custoInternacaoInput, setCustoInternacaoInput] = useState("8000");
-  const [taxaInternacaoPctInput, setTaxaInternacaoPctInput] = useState("15");
-  const [reducaoEsperadaPctInput, setReducaoEsperadaPctInput] = useState("25");
+  const [pacientesInput, setPacientesInput] = useState(PRESET_OPERADORA_PRIVADA.pacientes);
+  const [mensalidadeInput, setMensalidadeInput] = useState(PRESET_OPERADORA_PRIVADA.mensalidade);
+  const [custoInternacaoInput, setCustoInternacaoInput] = useState(
+    PRESET_OPERADORA_PRIVADA.custoInternacao,
+  );
+  const [taxaInternacaoPctInput, setTaxaInternacaoPctInput] = useState(
+    PRESET_OPERADORA_PRIVADA.taxaInternacaoPct,
+  );
+  const [reducaoEsperadaPctInput, setReducaoEsperadaPctInput] = useState(
+    PRESET_OPERADORA_PRIVADA.reducaoEsperadaPct,
+  );
 
   const carregarIndicadores = useCallback(async () => {
     setErroCarga(null);
     try {
       const resposta = await store.operadora.obterIndicadores();
       setDados(resposta);
-      const p = resposta.viabilidadePadrao.premissas;
-      setPacientesInput(String(p.pacientes));
-      setMensalidadeInput(String(p.mensalidadeReais));
-      setCustoInternacaoInput(String(p.custoInternacaoReais));
-      setTaxaInternacaoPctInput(String(p.taxaInternacaoAnual * 100));
-      setReducaoEsperadaPctInput(String(p.reducaoEsperada * 100));
     } catch (erro) {
       setErroCarga(
         erro instanceof Error && erro.message
@@ -65,12 +110,49 @@ export function PainelOperadoraPage() {
     void carregarIndicadores();
   }, [carregarIndicadores]);
 
+  const operadoraNav = (
+    <nav className="header-nav" role="tablist" aria-label="Seções do painel da operadora">
+      <button
+        type="button"
+        role="tab"
+        id="tab-geral"
+        aria-selected={abaAtiva === "geral"}
+        aria-controls="panel-geral"
+        className={`nav-item${abaAtiva === "geral" ? " active" : ""}`}
+        onClick={() => setAbaAtiva("geral")}
+      >
+        Visão geral
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-viabilidade"
+        aria-selected={abaAtiva === "viabilidade"}
+        aria-controls="panel-viabilidade"
+        className={`nav-item${abaAtiva === "viabilidade" ? " active" : ""}`}
+        onClick={() => setAbaAtiva("viabilidade")}
+      >
+        Viabilidade
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-metodologia"
+        aria-selected={abaAtiva === "metodologia"}
+        aria-controls="panel-metodologia"
+        className={`nav-item${abaAtiva === "metodologia" ? " active" : ""}`}
+        onClick={() => setAbaAtiva("metodologia")}
+      >
+        Metodologia
+      </button>
+    </nav>
+  );
+
   if (erroCarga) {
     return (
-      <AppShell modo="operadora" rodapeTexto="Somente dados agregados e fictícios.">
-        <div className="page-header">
-          <p className="eyebrow">SAÚDE POPULACIONAL · PROGRAMA CONTÍNUO</p>
-          <h1 className="page-title">Não foi possível carregar</h1>
+      <AppShell modo="operadora" operadoraNav={operadoraNav}>
+        <div className="op-title-row">
+          <h1 className="op-page-title">Painel da operadora</h1>
         </div>
         <div className="alert-box alert-error" role="alert">
           <strong>Erro ao consultar indicadores</strong>
@@ -90,13 +172,30 @@ export function PainelOperadoraPage() {
 
   if (!dados) {
     return (
-      <AppShell modo="operadora" rodapeTexto="Somente dados agregados e fictícios.">
-        <p className="body-text">Carregando indicadores…</p>
+      <AppShell modo="operadora" operadoraNav={operadoraNav}>
+        <p className="op-loading">Carregando indicadores…</p>
       </AppShell>
     );
   }
 
-  const restaurarPremissasPadrao = () => {
+  const aplicarPreset = (id: PresetId) => {
+    setPresetAtivo(id);
+    if (id === "privada") {
+      setPacientesInput(PRESET_OPERADORA_PRIVADA.pacientes);
+      setMensalidadeInput(PRESET_OPERADORA_PRIVADA.mensalidade);
+      setCustoInternacaoInput(PRESET_OPERADORA_PRIVADA.custoInternacao);
+      setTaxaInternacaoPctInput(PRESET_OPERADORA_PRIVADA.taxaInternacaoPct);
+      setReducaoEsperadaPctInput(PRESET_OPERADORA_PRIVADA.reducaoEsperadaPct);
+      return;
+    }
+    if (id === "altoRisco") {
+      setPacientesInput(PRESET_ALTO_RISCO.pacientes);
+      setMensalidadeInput(PRESET_ALTO_RISCO.mensalidade);
+      setCustoInternacaoInput(PRESET_ALTO_RISCO.custoInternacao);
+      setTaxaInternacaoPctInput(PRESET_ALTO_RISCO.taxaInternacaoPct);
+      setReducaoEsperadaPctInput(PRESET_ALTO_RISCO.reducaoEsperadaPct);
+      return;
+    }
     const p = dados.viabilidadePadrao.premissas;
     setPacientesInput(String(p.pacientes));
     setMensalidadeInput(String(p.mensalidadeReais));
@@ -105,29 +204,15 @@ export function PainelOperadoraPage() {
     setReducaoEsperadaPctInput(String(p.reducaoEsperada * 100));
   };
 
-  const maxMensal = Math.max(
-    1,
-    ...dados.evolucaoMensal.map((m) => Math.max(m.diasSemRemedioManual, m.diasSemRemedioContinuo)),
-  );
-
+  const premissasPadrao = dados.viabilidadePadrao.premissas;
   const premissasAtuais = {
-    pacientes: lerNumero(pacientesInput, dados.viabilidadePadrao.premissas.pacientes),
-    mensalidadeReais: lerNumero(
-      mensalidadeInput,
-      dados.viabilidadePadrao.premissas.mensalidadeReais,
-    ),
-    custoInternacaoReais: lerNumero(
-      custoInternacaoInput,
-      dados.viabilidadePadrao.premissas.custoInternacaoReais,
-    ),
+    pacientes: lerNumero(pacientesInput, premissasPadrao.pacientes),
+    mensalidadeReais: lerNumero(mensalidadeInput, premissasPadrao.mensalidadeReais),
+    custoInternacaoReais: lerNumero(custoInternacaoInput, premissasPadrao.custoInternacaoReais),
     taxaInternacaoAnual:
-      lerNumero(taxaInternacaoPctInput, dados.viabilidadePadrao.premissas.taxaInternacaoAnual * 100) /
-      100,
+      lerNumero(taxaInternacaoPctInput, premissasPadrao.taxaInternacaoAnual * 100) / 100,
     reducaoEsperada:
-      lerNumero(
-        reducaoEsperadaPctInput,
-        dados.viabilidadePadrao.premissas.reducaoEsperada * 100,
-      ) / 100,
+      lerNumero(reducaoEsperadaPctInput, premissasPadrao.reducaoEsperada * 100) / 100,
   };
 
   const estimativa = calcularEstimativaViabilidade({
@@ -137,173 +222,48 @@ export function PainelOperadoraPage() {
   });
 
   const saldoNegativo = estimativa.saldoAnualReais < 0;
-  const reducaoDiasPct =
-    dados.diasSemRemedioManualMes.media > 0
-      ? Math.round(
-          (1 - dados.diasSemRemedioContinuoMes.media / dados.diasSemRemedioManualMes.media) * 100,
-        )
-      : 0;
-  const primeiroMesContinuo = dados.evolucaoMensal[0]?.diasSemRemedioContinuo ?? 0;
-  const ultimoMesContinuo =
-    dados.evolucaoMensal[dados.evolucaoMensal.length - 1]?.diasSemRemedioContinuo ?? 0;
+  const tetoBarraFinanceira = Math.max(
+    1,
+    estimativa.economiaAnualReais,
+    estimativa.custoProgramaAnualReais,
+  );
+  const larguraEconomia = Math.round((estimativa.economiaAnualReais / tetoBarraFinanceira) * 100);
+  const larguraCusto = Math.round((estimativa.custoProgramaAnualReais / tetoBarraFinanceira) * 100);
 
   return (
-    <AppShell modo="operadora" rodapeTexto="Somente dados agregados e fictícios.">
-      <div className="op-header-block">
-        <div className="op-header-row">
-          <div className="page-header" style={{ gap: "8px" }}>
-            <p className="eyebrow">SAÚDE POPULACIONAL · PROGRAMA CONTÍNUO</p>
-            <h1 className="page-title">Painel da operadora</h1>
-            <p className="page-subtitle">
-              Acompanhamento agregado de adesão medicamentosa em crônicos nos últimos 6 meses.
-            </p>
-          </div>
-
-          <div className="op-meta-pills" aria-label="Resumo da população">
-            <span className="op-pill">{dados.populacaoSimulada} beneficiários</span>
-            <span className="op-pill">Meta PDC ≥ {dados.limiarAdesaoPercentual}%</span>
-            <span className="op-pill op-pill-lgpd">
-              <LockIcon size={14} />
-              <span>Protegido por LGPD</span>
-            </span>
-          </div>
-        </div>
-
-        <nav className="op-tabs" role="tablist" aria-label="Seções do painel da operadora">
-          <button
-            type="button"
-            role="tab"
-            id="tab-executiva"
-            aria-selected={abaAtiva === "executiva"}
-            aria-controls="panel-executiva"
-            className={`op-tab${abaAtiva === "executiva" ? " active" : ""}`}
-            onClick={() => setAbaAtiva("executiva")}
-          >
-            Visão executiva
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-viabilidade"
-            aria-selected={abaAtiva === "viabilidade"}
-            aria-controls="panel-viabilidade"
-            className={`op-tab${abaAtiva === "viabilidade" ? " active" : ""}`}
-            onClick={() => setAbaAtiva("viabilidade")}
-          >
-            Viabilidade financeira
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-metodologia"
-            aria-selected={abaAtiva === "metodologia"}
-            aria-controls="panel-metodologia"
-            className={`op-tab${abaAtiva === "metodologia" ? " active" : ""}`}
-            onClick={() => setAbaAtiva("metodologia")}
-          >
-            Metodologia e cenários
-          </button>
-        </nav>
+    <AppShell modo="operadora" operadoraNav={operadoraNav}>
+      <div className="op-title-row">
+        <h1 className="op-page-title">Painel da operadora</h1>
+        <span className="op-period-text">Últimos 6 meses</span>
       </div>
 
-      {abaAtiva === "executiva" && (
-        <div
-          id="panel-executiva"
-          role="tabpanel"
-          aria-labelledby="tab-executiva"
-          className="stack-lg"
-        >
+      {abaAtiva === "geral" && (
+        <div id="panel-geral" role="tabpanel" aria-labelledby="tab-geral" className="op-stack">
           <KpiResumoCard
             pctManual={dados.pctAderentesManual}
             pctContinuo={dados.pctAderentesContinuo}
-            populacao={dados.populacaoSimulada}
+            diasManual={dados.diasSemRemedioManualMes}
+            diasContinuo={dados.diasSemRemedioContinuoMes}
+            gastoTotalManualCentavos={dados.gastoTotalPacienteManualCentavos}
+            gastoTotalContinuoCentavos={dados.gastoTotalPacienteContinuoCentavos}
+            gastoCompraManualCentavos={dados.gastoMedioManualCentavos}
+            gastoCompraContinuoCentavos={dados.gastoMedioContinuoCentavos}
+            saldoAnualReais={estimativa.saldoAnualReais}
+            pacientesSimulacao={premissasAtuais.pacientes}
+            mensalidadeReais={premissasAtuais.mensalidadeReais}
             limiarPercentual={dados.limiarAdesaoPercentual}
             quantidadeSeeds={dados.quantidadeSeeds}
+            onSimular={() => setAbaAtiva("viabilidade")}
           />
 
-          <div className="three-col">
-            <section className="card op-kpi-card">
-              <div className="op-kpi-top">
-                <span className="kv-key">Dias sem remédio / mês</span>
-                <span className="op-delta-chip success">−{reducaoDiasPct}%</span>
-              </div>
-              <p className="kpi-stat" style={{ color: "var(--color-text)" }}>
-                {formatarDecimalPtBr(dados.diasSemRemedioContinuoMes.media)}
-                <span className="op-kpi-unit"> dia</span>
-              </p>
-              <span className="small-note">
-                Por beneficiário no Contínuo · Manual:{" "}
-                <strong>{formatarDecimalPtBr(dados.diasSemRemedioManualMes.media)} dias</strong>
-              </span>
-            </section>
-
-            <section className="card op-kpi-card">
-              <div className="op-kpi-top">
-                <span className="kv-key">Gasto total por paciente (6m)</span>
-              </div>
-              <p className="kpi-stat">
-                {formatarMoeda(dados.gastoTotalPacienteContinuoCentavos.media)}
-              </p>
-              <span className="small-note">
-                Contínuo ({formatarMoeda(dados.gastoTotalPacienteContinuoCentavos.minimo)}–
-                {formatarMoeda(dados.gastoTotalPacienteContinuoCentavos.maximo)}) · Manual{" "}
-                <strong>{formatarMoeda(dados.gastoTotalPacienteManualCentavos.media)}</strong>
-              </span>
-              <span className="small-note">
-                Por compra (secundário): Contínuo{" "}
-                {formatarMoeda(dados.gastoMedioContinuoCentavos.media)} · Manual{" "}
-                {formatarMoeda(dados.gastoMedioManualCentavos.media)}
-              </span>
-            </section>
-
-            <section
-              className={`card op-kpi-card${saldoNegativo ? " op-kpi-card-danger" : " op-kpi-card-success"}`}
-            >
-              <div className="op-kpi-top">
-                <span className="kv-key" style={{ color: "inherit" }}>
-                  Saldo anual (estimativa)
-                </span>
-                <span className={`op-delta-chip${saldoNegativo ? " danger" : " success"}`}>
-                  {saldoNegativo ? "Abaixo do equilíbrio" : "Acima do equilíbrio"}
-                </span>
-              </div>
-              <p
-                className="kpi-stat"
-                style={{
-                  color: saldoNegativo ? "var(--color-danger-ink)" : "var(--color-success-ink)",
-                  fontSize: "34px",
-                }}
-              >
-                {formatarReais(estimativa.saldoAnualReais)}
-              </p>
-              <span className="small-note" style={{ color: "inherit", opacity: 0.9 }}>
-                {premissasAtuais.pacientes.toLocaleString("pt-BR")} beneficiários ·{" "}
-                {formatarReais(premissasAtuais.mensalidadeReais)}/mês
-                {estimativa.mensalidadeEquilibrioReais !== null
-                  ? ` · Equilíbrio: ${formatarReais(estimativa.mensalidadeEquilibrioReais)}/mês`
-                  : ""}
-              </span>
-              <button
-                type="button"
-                className="op-link-btn"
-                onClick={() => setAbaAtiva("viabilidade")}
-              >
-                <span>Simular premissas</span>
-                <ArrowRightIcon size={15} />
-              </button>
-            </section>
-          </div>
-
-          <div className="two-col stretch">
-            <section className="card" aria-labelledby="mes-a-mes-titulo">
-              <div className="op-section-head">
-                <div className="stack-sm" style={{ gap: "4px" }}>
-                  <h2 id="mes-a-mes-titulo" className="card-title">
-                    Evolução mensal de lacunas
+          <div className="op-bento-grid">
+            <section className="op-card" aria-labelledby="mes-a-mes-titulo">
+              <div className="op-card-head">
+                <div>
+                  <h2 id="mes-a-mes-titulo" className="op-card-title">
+                    Lacunas mensais (dias sem remédio)
                   </h2>
-                  <p className="card-subtitle">
-                    Dias sem remédio por beneficiário em cada mês
-                  </p>
+                  <p className="op-card-sub">Média mensal por beneficiário</p>
                 </div>
                 <div className="op-legend" aria-hidden="true">
                   <span className="op-legend-item">
@@ -317,123 +277,83 @@ export function PainelOperadoraPage() {
                 </div>
               </div>
 
-              <div className="stack-sm" style={{ gap: "14px", paddingTop: "6px" }}>
-                {dados.evolucaoMensal.map((m) => {
-                  const larguraManual = Math.round((m.diasSemRemedioManual / maxMensal) * 100);
-                  const larguraContinuo = Math.round((m.diasSemRemedioContinuo / maxMensal) * 100);
-                  return (
-                    <div key={m.mes} className="op-month-row">
-                      <span className="bar-label bar-label-wide">{m.mes}</span>
-                      <div className="op-month-bars">
-                        <div className="bar-row">
-                          <div className="progress-track" style={{ height: "10px" }}>
-                            <div
-                              className="progress-fill neutral"
-                              style={{ width: `${larguraManual}%` }}
-                            />
-                          </div>
-                          <span className="bar-value bar-value-wide">
-                            M {formatarDecimalPtBr(m.diasSemRemedioManual)}
-                          </span>
-                        </div>
-                        <div className="bar-row">
-                          <div className="progress-track" style={{ height: "10px" }}>
-                            <div
-                              className="progress-fill op-fill-teal"
-                              style={{ width: `${larguraContinuo}%` }}
-                            />
-                          </div>
-                          <span className="bar-value bar-value-wide">
-                            C {formatarDecimalPtBr(m.diasSemRemedioContinuo)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <p className="small-note op-inline-note">
-                No Contínuo, os dias sem remédio sobem de{" "}
-                <strong>{formatarDecimalPtBr(primeiroMesContinuo)}</strong> (Mês 1) para{" "}
-                <strong>{formatarDecimalPtBr(ultimoMesContinuo)}</strong> (Mês 6) conforme acumulam
-                revogações e desistências.
-              </p>
+              <GraficoLacunasMensais evolucao={dados.evolucaoMensal} />
             </section>
 
-            <section className="card" aria-labelledby="por-regiao-titulo">
-              <div className="stack-sm" style={{ gap: "4px" }}>
-                <h2 id="por-regiao-titulo" className="card-title">
-                  Desempenho por regional
-                </h2>
-                <p className="card-subtitle">
-                  Supressão aplicada no backend (grupos &lt; {dados.minimoPacientesVisivel} e
-                  proteção contra subtração).
-                </p>
+            <section className="op-card" aria-labelledby="por-regiao-titulo">
+              <div className="op-card-head">
+                <div>
+                  <h2 id="por-regiao-titulo" className="op-card-title">
+                    Cobertura por regional
+                  </h2>
+                  <p className="op-card-sub">
+                    Remédio em ≥ {dados.limiarAdesaoPercentual}% dos dias (Contínuo vs. manual)
+                  </p>
+                </div>
+                <span className="op-lgpd-badge">
+                  <LockIcon size={12} />
+                  <span>LGPD</span>
+                </span>
               </div>
 
-              <div className="stack-sm">
+              <div className="op-region-list">
                 {dados.regioes.map((item) => {
                   const r = descreverRegiao(item);
-                  return r.oculta ? (
-                    <div key={r.regiao} className="op-region-hidden">
-                      <span className="kv-val-strong">{r.regiao}</span>
-                      <div className="op-region-lock">
-                        <LockIcon size={14} />
-                        <span>{r.mensagem}</span>
+                  if (r.oculta) {
+                    return (
+                      <div key={r.regiao} className="op-region-row is-hidden">
+                        <span className="op-region-name">{r.regiao}</span>
+                        <span className="op-region-hidden-msg">
+                          <LockIcon size={13} />
+                          <span>{r.mensagem}</span>
+                        </span>
                       </div>
-                    </div>
-                  ) : (
-                    <div key={r.regiao} className="op-region-card">
-                      <div className="op-region-top">
-                        <div className="kv-stack" style={{ gap: "1px" }}>
-                          <span className="kv-val-strong">{r.regiao}</span>
-                          <span className="small-note">{r.pacientes} pacientes</span>
-                        </div>
-                        <div className="kv-stack" style={{ textAlign: "right", gap: "1px" }}>
-                          <span className="op-region-score">
-                            C {formatarDecimalPtBr(r.pctAderentesContinuo)}%
+                    );
+                  }
+                  return (
+                    <div
+                      key={r.regiao}
+                      className="op-region-item"
+                      title={`Contínuo ${formatarDecimalPtBr(r.pctAderentesContinuo)}% (${formatarDecimalPtBr(r.diasSemRemedioContinuoMes)} d/m) · Manual ${formatarDecimalPtBr(r.pctAderentesManual)}% (${formatarDecimalPtBr(r.diasSemRemedioManualMes)} d/m)`}
+                    >
+                      <div className="op-region-top-line">
+                        <span className="op-region-name">
+                          {r.regiao}{" "}
+                          <span className="op-region-count">({r.pacientes} pac.)</span>
+                        </span>
+                        <span className="op-region-scores">
+                          <strong className="op-region-pct-teal">
+                            {formatarPctUmaCasa(r.pctAderentesContinuo)}%
+                          </strong>
+                          <span className="op-region-pct-manual">
+                            vs {formatarPctUmaCasa(r.pctAderentesManual)}% manual
                           </span>
-                          <span className="small-note">
-                            Manual {formatarDecimalPtBr(r.pctAderentesManual)}%
-                          </span>
+                        </span>
+                      </div>
+                      <div className="op-region-bars" aria-hidden="true">
+                        <div className="op-region-track">
+                          <div
+                            className="op-region-fill"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, r.pctAderentesContinuo))}%`,
+                            }}
+                          />
+                        </div>
+                        <div className="op-region-track op-region-track-sm">
+                          <div
+                            className="op-region-fill-manual"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, r.pctAderentesManual))}%`,
+                            }}
+                          />
                         </div>
                       </div>
-                      <div className="op-region-bar-track" aria-hidden="true">
-                        <div
-                          className="op-region-bar-fill"
-                          style={{ width: `${Math.min(100, r.pctAderentesContinuo)}%` }}
-                        />
-                      </div>
-                      <span className="small-note">
-                        Dias sem remédio/mês: Contínuo{" "}
-                        {formatarDecimalPtBr(r.diasSemRemedioContinuoMes)} · Manual{" "}
-                        {formatarDecimalPtBr(r.diasSemRemedioManualMes)}
-                      </span>
                     </div>
                   );
                 })}
               </div>
             </section>
           </div>
-
-          <section className="op-footnote-bar" aria-label="Nota de transparência">
-            <div className="op-footnote-text">
-              <InfoIcon size={18} style={{ flexShrink: 0, color: "var(--color-primary)" }} />
-              <span>
-                Indicadores de <strong>simulação com regra em código (não usa LLM)</strong>,
-                medindo posse do remédio em 6 meses e não comprovação de redução de internações.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary op-footnote-btn"
-              onClick={() => setAbaAtiva("metodologia")}
-            >
-              <span>Ver metodologia e cenários</span>
-              <ArrowRightIcon size={15} />
-            </button>
-          </section>
         </div>
       )}
 
@@ -442,178 +362,337 @@ export function PainelOperadoraPage() {
           id="panel-viabilidade"
           role="tabpanel"
           aria-labelledby="tab-viabilidade"
-          className="stack-lg"
+          className="op-stack"
         >
-          <section className="card" aria-labelledby="viabilidade-titulo">
-            <div className="op-section-head">
-              <div className="stack-sm" style={{ gap: "4px" }}>
-                <h2 id="viabilidade-titulo" className="card-title">
-                  Estimativa de economia potencial e ponto de equilíbrio
-                </h2>
-                <p className="card-subtitle">
-                  Estimativa anual com premissas editáveis. O MVP mede posse do remédio em 6 meses
-                  e não comprova redução de internações.
-                </p>
-              </div>
+          <div className="op-viab-top">
+            <div>
+              <h2 className="op-card-title">Economia potencial e ponto de equilíbrio</h2>
+              <p className="op-card-sub">
+                Premissas editáveis em tempo real. Todos os valores financeiros são estimativas.
+              </p>
+            </div>
+            <div className="op-preset-group" role="group" aria-label="Cenários de premissas">
               <button
                 type="button"
-                className="btn btn-secondary op-footnote-btn"
-                onClick={restaurarPremissasPadrao}
+                className={`op-preset-btn${presetAtivo === "privada" ? " active" : ""}`}
+                onClick={() => aplicarPreset("privada")}
               >
-                Restaurar padrão
+                Operadora privada
+              </button>
+              <button
+                type="button"
+                className={`op-preset-btn${presetAtivo === "altoRisco" ? " active" : ""}`}
+                onClick={() => aplicarPreset("altoRisco")}
+              >
+                Alto risco crônico
+              </button>
+              <button
+                type="button"
+                className={`op-preset-btn${presetAtivo === "conservador" ? " active" : ""}`}
+                onClick={() => aplicarPreset("conservador")}
+              >
+                Cenário negativo
               </button>
             </div>
+          </div>
 
-            <div className="premises-grid">
-              <label className="field">
-                <span className="field-label">Pacientes ativos</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="10"
-                  className="field-input"
-                  value={pacientesInput}
-                  onChange={(e) => setPacientesInput(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Mensalidade (R$/mês)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  className="field-input"
-                  value={mensalidadeInput}
-                  onChange={(e) => setMensalidadeInput(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Custo de internação (R$)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="500"
-                  className="field-input"
-                  value={custoInternacaoInput}
-                  onChange={(e) => setCustoInternacaoInput(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Taxa anual de internação (%)</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  className="field-input"
-                  value={taxaInternacaoPctInput}
-                  onChange={(e) => setTaxaInternacaoPctInput(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Redução esperada (%)</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  className="field-input"
-                  value={reducaoEsperadaPctInput}
-                  onChange={(e) => setReducaoEsperadaPctInput(e.target.value)}
-                />
-              </label>
-            </div>
+          <div className="op-viab-grid">
+            <section className="op-card" aria-label="Premissas do cálculo">
+              <h3 className="op-section-kicker">Premissas da carteira</h3>
 
-            <div className="three-col">
-              <div className="kpi-subbox manual">
-                <span className="kv-key">Economia anual (estimativa)</span>
-                <p className="kpi-stat" style={{ fontSize: "30px" }}>
-                  {formatarReais(estimativa.economiaAnualReais)}
-                </p>
-                <span className="small-note">
-                  {formatarDecimalPtBr(estimativa.internacoesEvitadasAno)} internações evitadas/ano
-                  (estimativa)
-                </span>
+              <div className="op-slider-list">
+                <div className="op-slider-item">
+                  <div className="op-slider-head">
+                    <label htmlFor="inp-pacientes" className="op-slider-label">
+                      Pacientes ativos
+                    </label>
+                    <input
+                      id="inp-pacientes"
+                      type="number"
+                      min="1"
+                      step="10"
+                      className="op-num-input"
+                      value={pacientesInput}
+                      onChange={(e) => {
+                        setPresetAtivo(null);
+                        setPacientesInput(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="100"
+                    max="5000"
+                    step="50"
+                    aria-label="Controle deslizante de pacientes ativos"
+                    className="op-range"
+                    value={numeroParaInput(pacientesInput, premissasPadrao.pacientes, 5000)}
+                    onChange={(e) => {
+                      setPresetAtivo(null);
+                      setPacientesInput(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="op-slider-item">
+                  <div className="op-slider-head">
+                    <label htmlFor="inp-mensalidade" className="op-slider-label">
+                      Mensalidade (R$/mês)
+                    </label>
+                    <input
+                      id="inp-mensalidade"
+                      type="number"
+                      min="0"
+                      step="1"
+                      className="op-num-input"
+                      value={mensalidadeInput}
+                      onChange={(e) => {
+                        setPresetAtivo(null);
+                        setMensalidadeInput(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="30"
+                    step="1"
+                    aria-label="Controle deslizante de mensalidade"
+                    className="op-range"
+                    value={numeroParaInput(mensalidadeInput, premissasPadrao.mensalidadeReais, 30)}
+                    onChange={(e) => {
+                      setPresetAtivo(null);
+                      setMensalidadeInput(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="op-slider-item">
+                  <div className="op-slider-head">
+                    <label htmlFor="inp-custo-int" className="op-slider-label">
+                      Custo de internação (R$)
+                    </label>
+                    <input
+                      id="inp-custo-int"
+                      type="number"
+                      min="0"
+                      step="500"
+                      className="op-num-input"
+                      value={custoInternacaoInput}
+                      onChange={(e) => {
+                        setPresetAtivo(null);
+                        setCustoInternacaoInput(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="4000"
+                    max="30000"
+                    step="500"
+                    aria-label="Controle deslizante de custo de internação"
+                    className="op-range"
+                    value={numeroParaInput(
+                      custoInternacaoInput,
+                      premissasPadrao.custoInternacaoReais,
+                      30000,
+                    )}
+                    onChange={(e) => {
+                      setPresetAtivo(null);
+                      setCustoInternacaoInput(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="op-slider-item">
+                  <div className="op-slider-head">
+                    <label htmlFor="inp-taxa-int" className="op-slider-label">
+                      Taxa anual de internação (%)
+                    </label>
+                    <input
+                      id="inp-taxa-int"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="1"
+                      className="op-num-input"
+                      value={taxaInternacaoPctInput}
+                      onChange={(e) => {
+                        setPresetAtivo(null);
+                        setTaxaInternacaoPctInput(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="40"
+                    step="1"
+                    aria-label="Controle deslizante de taxa anual de internação"
+                    className="op-range"
+                    value={numeroParaInput(
+                      taxaInternacaoPctInput,
+                      premissasPadrao.taxaInternacaoAnual * 100,
+                      40,
+                    )}
+                    onChange={(e) => {
+                      setPresetAtivo(null);
+                      setTaxaInternacaoPctInput(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="op-slider-item">
+                  <div className="op-slider-head">
+                    <label htmlFor="inp-reducao" className="op-slider-label">
+                      Redução esperada (%)
+                    </label>
+                    <input
+                      id="inp-reducao"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="1"
+                      className="op-num-input"
+                      value={reducaoEsperadaPctInput}
+                      onChange={(e) => {
+                        setPresetAtivo(null);
+                        setReducaoEsperadaPctInput(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="60"
+                    step="1"
+                    aria-label="Controle deslizante de redução esperada"
+                    className="op-range"
+                    value={numeroParaInput(
+                      reducaoEsperadaPctInput,
+                      premissasPadrao.reducaoEsperada * 100,
+                      60,
+                    )}
+                    onChange={(e) => {
+                      setPresetAtivo(null);
+                      setReducaoEsperadaPctInput(e.target.value);
+                    }}
+                  />
+                </div>
               </div>
+            </section>
 
-              <div className="kpi-subbox manual">
-                <span className="kv-key">Custo anual do programa</span>
-                <p className="kpi-stat" style={{ fontSize: "30px", color: "var(--color-text)" }}>
-                  {formatarReais(estimativa.custoProgramaAnualReais)}
-                </p>
-                <span className="small-note">
-                  {premissasAtuais.pacientes.toLocaleString("pt-BR")} pacientes ×{" "}
-                  {formatarReais(premissasAtuais.mensalidadeReais)} × 12 meses
-                </span>
-              </div>
-
-              <div
-                className={`alert-box ${saldoNegativo ? "alert-error" : "alert-success"}`}
-                style={{ justifyContent: "center", gap: "6px" }}
+            <div className="op-stack">
+              <section
+                className={`op-card op-saldo-card${saldoNegativo ? " is-negative" : " is-positive"}`}
                 data-testid="saldo-anual-estimativa"
               >
-                <span className="kv-key" style={{ color: "inherit" }}>
-                  Saldo anual (estimativa)
-                </span>
-                <strong style={{ fontSize: "30px", lineHeight: 1.1 }}>
-                  {formatarReais(estimativa.saldoAnualReais)}
-                </strong>
-                <span className="small-note" style={{ color: "inherit" }}>
-                  {saldoNegativo
-                    ? "Custo anual supera a economia estimada"
-                    : "Economia estimada cobre o custo anual"}
-                </span>
+                <div className="op-card-head">
+                  <span className="op-saldo-label">Saldo anual (estimativa)</span>
+                  <span className={`op-status-chip${saldoNegativo ? " danger" : " success"}`}>
+                    {saldoNegativo ? "Abaixo do equilíbrio" : "Acima do equilíbrio"}
+                  </span>
+                </div>
+
+                <p className="op-saldo-big">
+                  {formatarReais(estimativa.saldoAnualReais, true)}
+                </p>
+
+                <p className="op-card-sub">
+                  {formatarDecimalPtBr(estimativa.internacoesEvitadasAno)} internações evitadas/ano
+                  (estimativa) ·{" "}
+                  {premissasAtuais.pacientes.toLocaleString("pt-BR")} pacientes ×{" "}
+                  {formatarReais(premissasAtuais.mensalidadeReais)}/mês
+                </p>
+
+                <div className="op-fin-bars">
+                  <div className="op-fin-bar-row">
+                    <div className="op-fin-bar-meta">
+                      <span>Economia anual estimada</span>
+                      <strong>{formatarReais(estimativa.economiaAnualReais)}</strong>
+                    </div>
+                    <div className="op-region-track">
+                      <div
+                        className="op-region-fill"
+                        style={{ width: `${larguraEconomia}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="op-fin-bar-row">
+                    <div className="op-fin-bar-meta">
+                      <span>Custo anual do programa</span>
+                      <strong>{formatarReais(estimativa.custoProgramaAnualReais)}</strong>
+                    </div>
+                    <div className="op-region-track">
+                      <div
+                        className="op-fin-fill-cost"
+                        style={{ width: `${larguraCusto}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div className="op-breakeven-grid">
+                <div className="op-be-card">
+                  <span className="op-be-label">Internações p/ equilíbrio</span>
+                  <strong className="op-be-val">
+                    {estimativa.internacoesEquilibrioMes !== null &&
+                    estimativa.internacoesEquilibrioAno !== null
+                      ? `${formatarDecimalPtBr(estimativa.internacoesEquilibrioMes)}/mês`
+                      : "indefinido"}
+                  </strong>
+                  {estimativa.internacoesEquilibrioAno !== null && (
+                    <span className="op-be-sub">
+                      {formatarDecimalPtBr(estimativa.internacoesEquilibrioAno)}/ano
+                    </span>
+                  )}
+                </div>
+
+                <div className="op-be-card">
+                  <span className="op-be-label">Mensalidade de equilíbrio</span>
+                  <strong className="op-be-val">
+                    {estimativa.mensalidadeEquilibrioReais !== null
+                      ? formatarReais(estimativa.mensalidadeEquilibrioReais)
+                      : "indefinido"}
+                  </strong>
+                  <span className="op-be-sub">por paciente/mês</span>
+                </div>
+
+                <div className="op-be-card">
+                  <span className="op-be-label">Redução p/ equilíbrio</span>
+                  <strong className="op-be-val">
+                    {estimativa.reducaoEquilibrio !== null
+                      ? `${formatarDecimalPtBr(estimativa.reducaoEquilibrio * 100)}%`
+                      : "indefinido"}
+                  </strong>
+                  <span className="op-be-sub">queda em internações</span>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div className="op-breakeven-grid">
-              <div className="op-breakeven-item">
-                <span className="kv-key">Internações para equilíbrio</span>
-                <strong>
-                  {estimativa.internacoesEquilibrioMes !== null &&
-                  estimativa.internacoesEquilibrioAno !== null
-                    ? `${formatarDecimalPtBr(estimativa.internacoesEquilibrioMes)}/mês (${formatarDecimalPtBr(estimativa.internacoesEquilibrioAno)}/ano)`
-                    : "indefinido"}
-                </strong>
+          <section className="op-card" aria-labelledby="sensibilidade-financeira-titulo">
+            <div className="op-card-head">
+              <div>
+                <h2 id="sensibilidade-financeira-titulo" className="op-card-title">
+                  Sensibilidade financeira por cenário
+                </h2>
+                <p className="op-card-sub">
+                  Recalculada ao vivo com as premissas acima, incluindo cenários desfavoráveis ao
+                  Contínuo.
+                </p>
               </div>
-              <div className="op-breakeven-item">
-                <span className="kv-key">Mensalidade de equilíbrio</span>
-                <strong>
-                  {estimativa.mensalidadeEquilibrioReais !== null
-                    ? `${formatarReais(estimativa.mensalidadeEquilibrioReais)}/pac./mês`
-                    : "indefinido"}
-                </strong>
-              </div>
-              <div className="op-breakeven-item">
-                <span className="kv-key">Redução esperada p/ equilíbrio</span>
-                <strong>
-                  {estimativa.reducaoEquilibrio !== null
-                    ? `${formatarDecimalPtBr(estimativa.reducaoEquilibrio * 100)}%`
-                    : "indefinido"}
-                </strong>
-              </div>
-            </div>
-          </section>
-
-          <section className="card" aria-labelledby="sensibilidade-financeira-titulo">
-            <div className="stack-sm" style={{ gap: "4px" }}>
-              <h2 id="sensibilidade-financeira-titulo" className="card-title">
-                Sensibilidade financeira por cenário
-              </h2>
-              <p className="card-subtitle">
-                Recalculada em tempo real com as premissas acima, incluindo cenários desfavoráveis
-                ao Contínuo.
-              </p>
             </div>
 
             <div className="table-scroll">
-              <table className="data-table">
+              <table className="op-table">
                 <thead>
                   <tr>
                     <th>Cenário</th>
                     <th>Adesão (M vs C)</th>
-                    <th>Economia anual (est.)</th>
-                    <th>Saldo anual (estimativa)</th>
+                    <th className="op-num-col">Economia anual (est.)</th>
+                    <th className="op-num-col">Saldo anual (estimativa)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -627,12 +706,10 @@ export function PainelOperadoraPage() {
                     return (
                       <tr key={c.id}>
                         <td>
-                          <div className="kv-stack" style={{ gap: "4px" }}>
-                            <span className="kv-val-strong">{c.titulo}</span>
+                          <div className="op-cell-stack">
+                            <span className="op-cell-strong">{c.titulo}</span>
                             {c.desfavoravelAoContinuo && (
-                              <span className="badge badge-warning" style={{ fontSize: "13px" }}>
-                                Desfavorável ao Contínuo
-                              </span>
+                              <span className="op-chip-warn">Desfavorável ao Contínuo</span>
                             )}
                           </div>
                         </td>
@@ -640,17 +717,10 @@ export function PainelOperadoraPage() {
                           {formatarDecimalPtBr(c.pctAderentesManual.media)}% vs{" "}
                           <strong>{formatarDecimalPtBr(c.pctAderentesContinuo.media)}%</strong>
                         </td>
-                        <td>{formatarReais(viab.economiaAnualReais)}</td>
-                        <td>
-                          <strong
-                            style={{
-                              color: negativo
-                                ? "var(--color-danger-ink)"
-                                : "var(--color-success-ink)",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {formatarReais(viab.saldoAnualReais)}
+                        <td className="op-num-col">{formatarReais(viab.economiaAnualReais)}</td>
+                        <td className="op-num-col">
+                          <strong className={negativo ? "op-txt-danger" : "op-txt-success"}>
+                            {formatarReais(viab.saldoAnualReais, true)}
                           </strong>
                         </td>
                       </tr>
@@ -668,32 +738,34 @@ export function PainelOperadoraPage() {
           id="panel-metodologia"
           role="tabpanel"
           aria-labelledby="tab-metodologia"
-          className="stack-lg"
+          className="op-stack"
         >
-          <section className="card">
-            <div className="alert-box alert-info">
+          <section className="op-card">
+            <div className="op-method-banner">
               <strong>Simulação com regra em código (não usa LLM).</strong>
               <span>{dados.metodoNota}</span>
             </div>
 
-            <div className="op-method-stats">
-              <div className="op-stock-cell">
-                <span className="kv-key">Coorte fixa</span>
+            <div className="op-stat-strip">
+              <div className="op-stat-tile">
+                <span className="op-be-label">Coorte fixa</span>
                 <strong>{dados.populacaoSimulada} pacientes</strong>
               </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Repetições</span>
-                <strong>{dados.quantidadeSeeds} seeds · {dados.horizonteDias} dias</strong>
+              <div className="op-stat-tile">
+                <span className="op-be-label">Repetições</span>
+                <strong>
+                  {dados.quantidadeSeeds} seeds · {dados.horizonteDias} dias
+                </strong>
               </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Compras médias (6m)</span>
+              <div className="op-stat-tile">
+                <span className="op-be-label">Compras médias (6m)</span>
                 <strong>
                   C {formatarDecimalPtBr(dados.totalComprasContinuoMedia)} · M{" "}
                   {formatarDecimalPtBr(dados.totalComprasManualMedia)}
                 </strong>
               </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Fricções (média/seed)</span>
+              <div className="op-stat-tile">
+                <span className="op-be-label">Fricções (média/seed)</span>
                 <strong>
                   {formatarDecimalPtBr(dados.revogacoesContinuoMedia)} rev. ·{" "}
                   {formatarDecimalPtBr(dados.desistenciasContinuoMedia)} des. ·{" "}
@@ -703,19 +775,21 @@ export function PainelOperadoraPage() {
             </div>
           </section>
 
-          <section className="card" aria-labelledby="sensibilidade-titulo">
-            <div className="stack-sm" style={{ gap: "4px" }}>
-              <h2 id="sensibilidade-titulo" className="card-title">
-                Análise de sensibilidade
-              </h2>
-              <p className="card-subtitle">
-                Média e faixa (mín–máx) em {dados.quantidadeSeeds} seeds, gasto total por paciente
-                e saldo anual estimado da operadora.
-              </p>
+          <section className="op-card" aria-labelledby="sensibilidade-titulo">
+            <div className="op-card-head">
+              <div>
+                <h2 id="sensibilidade-titulo" className="op-card-title">
+                  Análise de sensibilidade
+                </h2>
+                <p className="op-card-sub">
+                  Média e faixa (mín–máx) em {dados.quantidadeSeeds} seeds, gasto total por paciente
+                  e saldo anual estimado.
+                </p>
+              </div>
             </div>
 
             <div className="table-scroll">
-              <table className="data-table">
+              <table className="op-table">
                 <thead>
                   <tr>
                     <th>Cenário</th>
@@ -723,7 +797,7 @@ export function PainelOperadoraPage() {
                     <th>Contínuo ≥ {dados.limiarAdesaoPercentual}%</th>
                     <th>Dias/mês (M vs C)</th>
                     <th>Gasto 6m/pac. (M vs C)</th>
-                    <th>Saldo anual (estimativa)</th>
+                    <th className="op-num-col">Saldo anual (est.)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -737,25 +811,23 @@ export function PainelOperadoraPage() {
                     return (
                       <tr key={c.id}>
                         <td>
-                          <div className="kv-stack" style={{ gap: "4px" }}>
-                            <span className="kv-val-strong">{c.titulo}</span>
-                            <span className="small-note">{c.descricao}</span>
+                          <div className="op-cell-stack">
+                            <span className="op-cell-strong">{c.titulo}</span>
+                            <span className="op-cell-sub">{c.descricao}</span>
                             {c.desfavoravelAoContinuo && (
-                              <span className="badge badge-warning" style={{ fontSize: "13px" }}>
-                                Desfavorável ao Contínuo
-                              </span>
+                              <span className="op-chip-warn">Desfavorável ao Contínuo</span>
                             )}
                           </div>
                         </td>
                         <td>
                           <strong>{formatarDecimalPtBr(c.pctAderentesManual.media)}%</strong>
-                          <div className="small-note">
+                          <div className="op-cell-sub">
                             {formatarFaixaDecimal(c.pctAderentesManual)}%
                           </div>
                         </td>
                         <td>
                           <strong>{formatarDecimalPtBr(c.pctAderentesContinuo.media)}%</strong>
-                          <div className="small-note">
+                          <div className="op-cell-sub">
                             {formatarFaixaDecimal(c.pctAderentesContinuo)}%
                           </div>
                         </td>
@@ -765,20 +837,13 @@ export function PainelOperadoraPage() {
                         </td>
                         <td>
                           <div>{formatarMoeda(c.gastoTotalPacienteManualCentavos.media)}</div>
-                          <div className="small-note">
+                          <div className="op-cell-sub">
                             vs {formatarMoeda(c.gastoTotalPacienteContinuoCentavos.media)}
                           </div>
                         </td>
-                        <td>
-                          <strong
-                            style={{
-                              color: negativo
-                                ? "var(--color-danger-ink)"
-                                : "var(--color-success-ink)",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {formatarReais(viab.saldoAnualReais)}
+                        <td className="op-num-col">
+                          <strong className={negativo ? "op-txt-danger" : "op-txt-success"}>
+                            {formatarReais(viab.saldoAnualReais, true)}
                           </strong>
                         </td>
                       </tr>
@@ -789,63 +854,63 @@ export function PainelOperadoraPage() {
             </div>
           </section>
 
-          <section className="card" aria-labelledby="estoque-compras-titulo">
-            <h2 id="estoque-compras-titulo" className="card-title">
-              Compras e estoque sobrando ao fim dos 180 dias
-            </h2>
-            <div className="op-stock-strip">
-              <div className="op-stock-cell">
-                <span className="kv-key">Estoque inicial</span>
-                <strong>{formatarDecimalPtBr(dados.estoqueInicialMedioComprimidos)} comp.</strong>
+          <div className="op-method-bottom-grid">
+            <section className="op-card" aria-labelledby="estoque-compras-titulo">
+              <h2 id="estoque-compras-titulo" className="op-card-title">
+                Compras e estoque sobrando ao fim dos 180 dias
+              </h2>
+              <div className="op-stock-strip">
+                <div className="op-stat-tile">
+                  <span className="op-be-label">Estoque inicial</span>
+                  <strong>{formatarDecimalPtBr(dados.estoqueInicialMedioComprimidos)} comp.</strong>
+                </div>
+                <div className="op-stat-tile">
+                  <span className="op-be-label">Entregues (C)</span>
+                  <strong>
+                    +{formatarDecimalPtBr(dados.comprimidosEntreguesMedioContinuo)} comp.
+                  </strong>
+                </div>
+                <div className="op-stat-tile">
+                  <span className="op-be-label">Consumidos (C)</span>
+                  <strong>
+                    −{formatarDecimalPtBr(dados.comprimidosConsumidosMedioContinuo)} comp.
+                  </strong>
+                </div>
+                <div className="op-stat-tile is-accent">
+                  <span className="op-be-label">Em casa (d180)</span>
+                  <strong>
+                    {formatarDecimalPtBr(dados.estoqueFinalMedioContinuoComprimidos)} comp.
+                  </strong>
+                </div>
+                <div className="op-stat-tile">
+                  <span className="op-be-label">Em trânsito</span>
+                  <strong>
+                    {formatarDecimalPtBr(dados.pedidosEmTransitoFimContinuoMedia)} pedidos
+                  </strong>
+                </div>
               </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Entregues (Contínuo)</span>
-                <strong>+{formatarDecimalPtBr(dados.comprimidosEntreguesMedioContinuo)} comp.</strong>
-              </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Consumidos (Contínuo)</span>
-                <strong>−{formatarDecimalPtBr(dados.comprimidosConsumidosMedioContinuo)} comp.</strong>
-              </div>
-              <div className="op-stock-cell op-stock-highlight">
-                <span className="kv-key">Em casa (dia 180)</span>
-                <strong>
-                  {formatarDecimalPtBr(dados.estoqueFinalMedioContinuoComprimidos)} comp.
-                </strong>
-              </div>
-              <div className="op-stock-cell">
-                <span className="kv-key">Pedidos em trânsito</span>
-                <strong>{formatarDecimalPtBr(dados.pedidosEmTransitoFimContinuoMedia)} pedidos</strong>
-              </div>
-            </div>
-            <p className="body-text" style={{ fontSize: "16px" }}>
-              {dados.explicacaoCompras}
-            </p>
-          </section>
+              <p className="op-body-note">{dados.explicacaoCompras}</p>
+            </section>
 
-          <section className="card" aria-labelledby="limitacoes-titulo">
-            <h2 id="limitacoes-titulo" className="card-title">
-              Limitações da simulação
-            </h2>
-            <ul className="limitations-list">
-              {dados.limitacoes.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </section>
+            <section className="op-card" aria-labelledby="limitacoes-titulo">
+              <h2 id="limitacoes-titulo" className="op-card-title">
+                Limitações da simulação
+              </h2>
+              <ul className="op-limitations-list">
+                {dados.limitacoes.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          </div>
 
-          <details className="card details-card">
-            <summary className="details-summary">Como a simulação foi feita</summary>
-            <div className="details-body">
-              <p className="body-text" style={{ fontSize: "16px" }}>
-                {dados.metodoNota}
-              </p>
-              <p className="body-text" style={{ fontSize: "16px" }}>
-                {dados.hipoteses.justificativaAbandono}
-              </p>
-              <p className="body-text" style={{ fontSize: "16px" }}>
-                {dados.hipoteses.descricaoCompraPropria}
-              </p>
-              <div className="alert-box alert-info">
+          <details className="op-card op-details-card">
+            <summary className="op-details-summary">Como a simulação foi feita</summary>
+            <div className="op-details-body">
+              <p className="op-body-note">{dados.metodoNota}</p>
+              <p className="op-body-note">{dados.hipoteses.justificativaAbandono}</p>
+              <p className="op-body-note">{dados.hipoteses.descricaoCompraPropria}</p>
+              <div className="op-method-banner">
                 <strong>Alteração transparente do cenário base</strong>
                 <span>{dados.hipoteses.notaAlteracaoBase}</span>
               </div>
