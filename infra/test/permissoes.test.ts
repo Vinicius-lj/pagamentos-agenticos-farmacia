@@ -6,7 +6,7 @@ import { ContinuoStack } from "../lib/continuo-stack.js";
 
 type Declaracao = { Action: string | string[]; Resource: unknown };
 
-const modelo = Template.fromStack(new ContinuoStack(new App(), "Teste"));
+const modelo = Template.fromStack(new ContinuoStack(new App({ context: { modeloAgente: "teste" } }), "Teste"));
 
 /** Papéis que podem assinar com a chave, lidos do modelo que vai para a AWS. */
 function quemAssinaCom(chave: string): string[] {

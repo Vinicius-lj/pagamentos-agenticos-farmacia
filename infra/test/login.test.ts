@@ -4,7 +4,7 @@ import { App } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { ContinuoStack } from "../lib/continuo-stack.js";
 
-const modelo = Template.fromStack(new ContinuoStack(new App(), "Teste"));
+const modelo = Template.fromStack(new ContinuoStack(new App({ context: { modeloAgente: "teste" } }), "Teste"));
 
 test("ninguém cria a própria conta, e o segundo fator é obrigatório", () => {
   modelo.hasResourceProperties("AWS::Cognito::UserPool", {
