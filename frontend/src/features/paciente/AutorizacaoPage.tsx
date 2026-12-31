@@ -9,16 +9,33 @@ import type { MandatoAtivo } from "../../domain/types";
 export function AutorizacaoPage() {
   const { store } = useAppServices();
   const [mandato, setMandato] = useState<MandatoAtivo | null | undefined>(undefined);
+  const [erro, setErro] = useState<string | null>(null);
   const [confirmandoDesligamento, setConfirmandoDesligamento] = useState(false);
+  const [desligando, setDesligando] = useState(false);
 
   useEffect(() => {
-    void store.paciente.obterResumo().then((r) => setMandato(r.mandato));
+    setErro(null);
+    void store.paciente
+      .obterResumo()
+      .then((r) => setMandato(r.mandato))
+      .catch((e) => {
+        setErro(e instanceof Error && e.message ? e.message : "Não foi possível carregar sua autorização.");
+        setMandato(null);
+      });
   }, [store]);
 
   const handleConfirmarDesligar = async () => {
-    const atualizado = await store.paciente.desligarAutorizacao();
-    setMandato(atualizado.mandato);
-    setConfirmandoDesligamento(false);
+    setErro(null);
+    setDesligando(true);
+    try {
+      const atualizado = await store.paciente.desligarAutorizacao();
+      setMandato(atualizado.mandato);
+      setConfirmandoDesligamento(false);
+    } catch (e) {
+      setErro(e instanceof Error && e.message ? e.message : "Não foi possível desligar a reposição.");
+    } finally {
+      setDesligando(false);
+    }
   };
 
   if (mandato === undefined) {
@@ -37,6 +54,11 @@ export function AutorizacaoPage() {
           <h1 className="page-title">Sua autorização</h1>
           <p className="page-subtitle">Você ainda não tem uma autorização ativa.</p>
         </div>
+        {erro && (
+          <div className="alert-box alert-error" role="alert">
+            <span>{erro}</span>
+          </div>
+        )}
         <section className="card">
           <StatusBadge rotulo="Sem autorização" tom="info" icone="clock" />
           <p className="body-text">
@@ -63,18 +85,28 @@ export function AutorizacaoPage() {
             O Contínuo não fará novas compras automáticas. As que já foram feitas não serão
             canceladas e continuarão no histórico.
           </p>
+          {erro && (
+            <div className="alert-box alert-error" role="alert">
+              <span>{erro}</span>
+            </div>
+          )}
           <div className="btn-row">
             <button
               type="button"
               className="btn btn-danger-outline"
+              disabled={desligando}
               onClick={() => void handleConfirmarDesligar()}
             >
-              Sim, desligar
+              {desligando ? "Desligando…" : "Sim, desligar"}
             </button>
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setConfirmandoDesligamento(false)}
+              disabled={desligando}
+              onClick={() => {
+                setConfirmandoDesligamento(false);
+                setErro(null);
+              }}
             >
               Manter reposição
             </button>
@@ -102,6 +134,12 @@ export function AutorizacaoPage() {
             : "Acompanhe suas regras e quanto você já usou."}
         </p>
       </div>
+
+      {erro && (
+        <div className="alert-box alert-error" role="alert">
+          <span>{erro}</span>
+        </div>
+      )}
 
       <div className="two-col">
         <section className="card">

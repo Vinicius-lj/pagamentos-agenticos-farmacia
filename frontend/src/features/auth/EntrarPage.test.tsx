@@ -6,6 +6,8 @@ import { criarMockStore } from "../../services/mockBackend";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("EntrarPage — erros de autenticação e modo api", () => {
@@ -47,6 +49,22 @@ describe("EntrarPage — erros de autenticação e modo api", () => {
   });
 
   it("no modo api inicia vazio, oculta atalhos demo e trata credenciais, MFA, erro geral e sucesso", async () => {
+    vi.stubEnv("VITE_API_URL", "https://api.exemplo.invalid");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            mandato: null,
+            estoque: null,
+            pendencia: null,
+            compras: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+
     const autenticarApi = vi
       .fn()
       .mockRejectedValueOnce(new ErroCredenciais("E-mail ou senha incorretos."))
@@ -90,7 +108,8 @@ describe("EntrarPage — erros de autenticação e modo api", () => {
     expect(await screen.findByText("Sem conexão com a internet.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-    expect(await screen.findByRole("heading", { name: "Olá, Helena" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Comece pelo seu remédio" })).toBeTruthy();
+    expect(screen.queryByText(/Helena/i)).toBeNull();
     expect(autenticarApi).toHaveBeenCalledTimes(4);
   });
 });

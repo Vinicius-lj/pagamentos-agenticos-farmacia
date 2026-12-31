@@ -5,43 +5,122 @@ import { AppShell } from "../../components/AppShell";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatarMoeda } from "../../domain/formatters";
 import type { ExcecaoPendente } from "../../domain/types";
-import { ErroCodigoMfa } from "../../services/api";
+import { ErroApi, ErroCodigoMfa, ErroCredenciais } from "../../services/api";
 
 export function AprovarCompraPage() {
-  const { store } = useAppServices();
+  const { store, modoDados, confirmarIdentidade } = useAppServices();
   const { navigate } = useRouter();
+  const modoApi = modoDados === "api";
 
   const [pendencia, setPendencia] = useState<ExcecaoPendente | null>(null);
   const [carregado, setCarregado] = useState(false);
   const [etapa, setEtapa] = useState<"revisar" | "confirmar" | "recusada">("revisar");
-  const [codigo, setCodigo] = useState("123456");
+  const [senha, setSenha] = useState("");
+  const [codigo, setCodigo] = useState(modoApi ? "" : "123456");
+  const [enviando, setEnviando] = useState(false);
   const [erroCodigo, setErroCodigo] = useState(false);
+  const [erroMsg, setErroMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    void store.paciente.obterResumo().then((r) => {
-      setPendencia(r.pendencia);
-      setCarregado(true);
-    });
+    void store.paciente
+      .obterResumo()
+      .then((r) => {
+        setPendencia(r.pendencia);
+      })
+      .catch((erro) => {
+        setErroMsg(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível carregar a compra pendente.",
+        );
+      })
+      .finally(() => {
+        setCarregado(true);
+      });
   }, [store]);
+
+  const iniciarConfirmacao = async () => {
+    if (!pendencia) return;
+    setErroMsg(null);
+    if (modoApi && store.paciente.revisarPendencia) {
+      setEnviando(true);
+      try {
+        const atualizada = await store.paciente.revisarPendencia(pendencia.excecaoId);
+        setPendencia(atualizada);
+        setSenha("");
+        setCodigo("");
+        setEtapa("confirmar");
+      } catch (erro) {
+        setErroMsg(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível iniciar a revisão da compra.",
+        );
+      } finally {
+        setEnviando(false);
+      }
+      return;
+    }
+    setEtapa("confirmar");
+  };
 
   const confirmarCompra = async (codigoParaUsar: string) => {
     if (!pendencia) return;
     setErroCodigo(false);
+    setErroMsg(null);
+    setEnviando(true);
     try {
-      const compra = await store.paciente.aprovarPendencia(pendencia.excecaoId, codigoParaUsar);
-      navigate(`/paciente/compras/${compra.id}`);
+      let tokenConfirmacao: string | undefined;
+      if (modoApi) {
+        const novaSessao = await confirmarIdentidade(senha, codigoParaUsar);
+        tokenConfirmacao = novaSessao.token;
+      }
+      const compra = await store.paciente.aprovarPendencia(pendencia.excecaoId, codigoParaUsar, {
+        valorCentavos: pendencia.valorCentavos,
+        tokenConfirmacao,
+      });
+      if (compra) {
+        navigate(`/paciente/compras/${encodeURIComponent(compra.id)}`);
+      } else {
+        navigate("/paciente/historico");
+      }
     } catch (erro) {
-      if (erro instanceof ErroCodigoMfa) {
+      if (erro instanceof ErroCredenciais) {
+        setErroMsg(erro.message || "E-mail ou senha incorretos.");
+      } else if (erro instanceof ErroCodigoMfa) {
         setCodigo(codigoParaUsar);
         setErroCodigo(true);
+        setErroMsg(erro.message || "Código incorreto");
+      } else if (erro instanceof ErroApi) {
+        setErroMsg(erro.message);
+      } else {
+        setErroMsg(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível confirmar a compra.",
+        );
       }
+    } finally {
+      setEnviando(false);
     }
   };
 
   const handleRecusar = async () => {
     if (!pendencia) return;
-    await store.paciente.recusarPendencia(pendencia.excecaoId);
-    setEtapa("recusada");
+    setErroMsg(null);
+    setEnviando(true);
+    try {
+      await store.paciente.recusarPendencia(pendencia.excecaoId);
+      setEtapa("recusada");
+    } catch (erro) {
+      setErroMsg(
+        erro instanceof Error && erro.message
+          ? erro.message
+          : "Não foi possível registrar sua recusa.",
+      );
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -87,6 +166,11 @@ export function AprovarCompraPage() {
           <h1 className="page-title">Sem compra pendente</h1>
           <p className="page-subtitle">Não há nenhuma compra aguardando decisão agora.</p>
         </div>
+        {erroMsg && (
+          <div className="alert-box alert-error" role="alert">
+            <span>{erroMsg}</span>
+          </div>
+        )}
         <Link to="/paciente" className="btn btn-secondary" style={{ width: "fit-content" }}>
           Voltar ao início
         </Link>
@@ -156,7 +240,9 @@ export function AprovarCompraPage() {
         <p className="page-subtitle">
           {etapa === "revisar"
             ? "A compra só acontece se você aprovar o valor total."
-            : "Confirme somente se você concordar com esta compra de teste."}
+            : modoApi
+              ? "Confirme com sua senha e um código novo do aplicativo autenticador."
+              : "Confirme somente se você concordar com esta compra de teste."}
         </p>
       </div>
 
@@ -201,16 +287,23 @@ export function AprovarCompraPage() {
               O total está {formatarMoeda(diferencaCentavos)} acima do seu limite. Aprovar esta
               compra não altera suas regras.
             </p>
+            {erroMsg && (
+              <div className="alert-box alert-error" role="alert">
+                <span>{erroMsg}</span>
+              </div>
+            )}
             <button
               type="button"
               className="btn btn-primary btn-full"
-              onClick={() => setEtapa("confirmar")}
+              disabled={enviando}
+              onClick={() => void iniciarConfirmacao()}
             >
-              Aprovar e pagar {formatarMoeda(pendencia.valorCentavos)}
+              {enviando ? "Preparando…" : `Aprovar e pagar ${formatarMoeda(pendencia.valorCentavos)}`}
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-full"
+              disabled={enviando}
               onClick={() => void handleRecusar()}
             >
               Não comprar
@@ -218,13 +311,36 @@ export function AprovarCompraPage() {
           </section>
         ) : (
           <section className="card">
-            <h2 className="card-title">Código de 6 números</h2>
+            <h2 className="card-title">
+              {modoApi ? "Senha e código de 6 números" : "Código de 6 números"}
+            </h2>
             <p className="body-text">
               O total está {formatarMoeda(diferencaCentavos)} acima do seu limite. Aprovar esta
               compra não altera suas regras.
             </p>
 
             <form className="stack-sm" onSubmit={handleSubmit} style={{ gap: "14px" }}>
+              {modoApi && (
+                <div className="field">
+                  <label className="field-label" htmlFor="confirmar-senha">
+                    Sua senha
+                  </label>
+                  <input
+                    id="confirmar-senha"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Digite sua senha"
+                    className="field-input"
+                    value={senha}
+                    onChange={(e) => {
+                      setSenha(e.target.value);
+                      setErroMsg(null);
+                    }}
+                    required
+                  />
+                </div>
+              )}
+
               <div className="field">
                 <label className="field-label" htmlFor="confirmar-codigo">
                   Código de confirmação
@@ -233,25 +349,28 @@ export function AprovarCompraPage() {
                   id="confirmar-codigo"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
+                  placeholder={modoApi ? "000000" : undefined}
                   className="field-input"
                   value={codigo}
                   onChange={(e) => {
                     setCodigo(e.target.value);
                     setErroCodigo(false);
+                    setErroMsg(null);
                   }}
                   required
                 />
               </div>
 
-              {erroCodigo && (
+              {(erroCodigo || erroMsg) && (
                 <div className="alert-box alert-error" role="alert">
-                  <strong>Código incorreto</strong>
-                  <span>Nada foi cobrado. Use 123456 para tentar de novo.</span>
+                  <strong>{erroCodigo ? "Código incorreto" : "Não foi possível confirmar"}</strong>
+                  <span>{erroMsg ?? "Nada foi cobrado. Use 123456 para tentar de novo."}</span>
                 </div>
               )}
 
-              {erroCodigo ? (
+              {!modoApi && erroCodigo ? (
                 <button
                   type="button"
                   className="btn btn-primary btn-full"
@@ -264,25 +383,33 @@ export function AprovarCompraPage() {
                 </button>
               ) : (
                 <>
-                  <button type="submit" className="btn btn-primary btn-full">
-                    Confirmar pagamento
-                  </button>
                   <button
-                    type="button"
-                    className="btn btn-secondary btn-full"
-                    onClick={() => void confirmarCompra("000000")}
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={enviando}
                   >
-                    Testar código 000000
+                    {enviando ? "Confirmando…" : "Confirmar pagamento"}
                   </button>
+                  {!modoApi && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-full"
+                      onClick={() => void confirmarCompra("000000")}
+                    >
+                      Testar código 000000
+                    </button>
+                  )}
                 </>
               )}
 
               <button
                 type="button"
                 className="btn btn-secondary btn-full"
+                disabled={enviando}
                 onClick={() => {
                   setEtapa("revisar");
                   setErroCodigo(false);
+                  setErroMsg(null);
                 }}
               >
                 Voltar à compra

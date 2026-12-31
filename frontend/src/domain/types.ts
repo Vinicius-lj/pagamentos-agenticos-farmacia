@@ -122,7 +122,34 @@ export interface DadosNovaAutorizacao {
   maxTotalCentavos: number;
   maxCompras: number;
   validoAteTexto: string;
+  validoAteIso?: string;
   preferencia: string;
+}
+
+export interface PedidoMandatoApi {
+  sku: string;
+  titulo: string;
+  principioAtivo: string;
+  dosagemMg: number;
+  forma: string;
+  quantidade: number;
+  aceitaGenerico: boolean;
+  produtosAceitos: Array<{ sku: string; titulo: string; laboratorio: string }>;
+  farmacias: FarmaciaCatalogo[];
+  consumoDiario: number;
+  comprimidosEmCasa: number;
+  maxPorCompraCentavos: number;
+  maxTotalCentavos: number;
+  maxCompras: number;
+  intervaloMinimoDias: number;
+  validoAte: string;
+  preferencia: string;
+}
+
+export interface RascunhoAutorizacao {
+  mandateId: string;
+  resumo: string;
+  pedido: PedidoMandatoApi;
 }
 
 export interface ResumoPaciente {

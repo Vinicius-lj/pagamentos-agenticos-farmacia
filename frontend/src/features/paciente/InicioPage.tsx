@@ -9,14 +9,27 @@ import { calcularDiasRestantes, formatarMoeda } from "../../domain/formatters";
 import type { CenarioDemo, ResumoPaciente } from "../../domain/types";
 
 export function InicioPage() {
-  const { store } = useAppServices();
+  const { store, modoDados } = useAppServices();
+  const modoApi = modoDados === "api";
   const [resumo, setResumo] = useState<ResumoPaciente | null>(null);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [recadoTexto, setRecadoTexto] = useState("");
   const [avisoRecado, setAvisoRecado] = useState(false);
+  const [erroRecado, setErroRecado] = useState<string | null>(null);
+  const [enviandoRecado, setEnviandoRecado] = useState(false);
 
   const carregar = useCallback(async () => {
-    const dados = await store.paciente.obterResumo();
-    setResumo(dados);
+    setErroCarga(null);
+    try {
+      const dados = await store.paciente.obterResumo();
+      setResumo(dados);
+    } catch (erro) {
+      setErroCarga(
+        erro instanceof Error && erro.message
+          ? erro.message
+          : "Não foi possível carregar seus dados agora.",
+      );
+    }
   }, [store]);
 
   useEffect(() => {
@@ -26,10 +39,23 @@ export function InicioPage() {
   const handleEnviarRecado = async (e: FormEvent) => {
     e.preventDefault();
     if (!recadoTexto.trim()) return;
-    const atualizado = await store.paciente.enviarRecado(recadoTexto);
-    setResumo(atualizado);
-    setRecadoTexto("");
-    setAvisoRecado(true);
+    setErroRecado(null);
+    setAvisoRecado(false);
+    setEnviandoRecado(true);
+    try {
+      const atualizado = await store.paciente.enviarRecado(recadoTexto);
+      setResumo(atualizado);
+      setRecadoTexto("");
+      setAvisoRecado(true);
+    } catch (erro) {
+      setErroRecado(
+        erro instanceof Error && erro.message
+          ? erro.message
+          : "Não foi possível enviar seu recado agora.",
+      );
+    } finally {
+      setEnviandoRecado(false);
+    }
   };
 
   const handleCenario = async (cenario: CenarioDemo) => {
@@ -37,6 +63,29 @@ export function InicioPage() {
     setResumo(atualizado);
     setAvisoRecado(false);
   };
+
+  if (erroCarga) {
+    return (
+      <AppShell modo="paciente">
+        <div className="page-header">
+          <p className="eyebrow">ÁREA DO PACIENTE</p>
+          <h1 className="page-title">Não foi possível carregar</h1>
+        </div>
+        <div className="alert-box alert-error" role="alert">
+          <strong>Erro ao consultar seus dados</strong>
+          <span>{erroCarga}</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: "fit-content" }}
+          onClick={() => void carregar()}
+        >
+          Tentar novamente
+        </button>
+      </AppShell>
+    );
+  }
 
   if (!resumo) {
     return (
@@ -53,7 +102,9 @@ export function InicioPage() {
         <div className="page-header">
           <p className="eyebrow">ÁREA DO PACIENTE</p>
           <h1 className="page-title">Comece pelo seu remédio</h1>
-          <p className="page-subtitle">Você ainda não tem uma autorização de reposição.</p>
+          <p className="page-subtitle">
+            Olá, {resumo.nome}. Você ainda não tem uma autorização de reposição.
+          </p>
         </div>
 
         <section className="card">
@@ -67,13 +118,45 @@ export function InicioPage() {
             <Link to="/paciente/autorizacao/nova" className="btn btn-primary">
               Criar autorização
             </Link>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void handleCenario("padrao")}
-            >
-              Voltar à demonstração
-            </button>
+            {!modoApi && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handleCenario("padrao")}
+              >
+                Voltar à demonstração
+              </button>
+            )}
+          </div>
+        </section>
+      </AppShell>
+    );
+  }
+
+  // Estado autorização desligada / revogada
+  if (resumo.mandato.situacao === "REVOGADO") {
+    return (
+      <AppShell modo="paciente">
+        <div className="page-header">
+          <p className="eyebrow">ÁREA DO PACIENTE</p>
+          <h1 className="page-title">Olá, {resumo.nome}</h1>
+          <p className="page-subtitle">O Contínuo não fará novas compras automáticas.</p>
+        </div>
+
+        <section className="card">
+          <StatusBadge rotulo="Reposição desligada" tom="danger" icone="x" />
+          <h2 className="card-title">Você pode ativar quando quiser</h2>
+          <p className="body-text">
+            Suas compras anteriores continuam disponíveis no histórico. Para voltar a ter reposição
+            automática, crie uma nova autorização.
+          </p>
+          <div className="btn-row">
+            <Link to="/paciente/autorizacao/nova" className="btn btn-primary">
+              Criar nova autorização
+            </Link>
+            <Link to="/paciente/historico" className="btn btn-secondary">
+              Ver histórico
+            </Link>
           </div>
         </section>
       </AppShell>
@@ -111,13 +194,15 @@ export function InicioPage() {
             <Link to="/paciente/autorizacao/nova" className="btn btn-primary">
               Criar nova autorização
             </Link>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void handleCenario("padrao")}
-            >
-              Voltar à demonstração
-            </button>
+            {!modoApi && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handleCenario("padrao")}
+              >
+                Voltar à demonstração
+              </button>
+            )}
           </div>
         </section>
       </AppShell>
@@ -196,7 +281,7 @@ export function InicioPage() {
 
             {resumo.ultimaCompra && (
               <Link
-                to={`/paciente/compras/${resumo.ultimaCompra.id}`}
+                to={`/paciente/compras/${encodeURIComponent(resumo.ultimaCompra.id)}`}
                 className="btn btn-secondary"
                 style={{ width: "fit-content" }}
               >
@@ -255,7 +340,7 @@ export function InicioPage() {
           )}
 
           <section className="card" aria-label="Recado para a próxima verificação">
-            <form className="stack-sm" onSubmit={handleEnviarRecado} style={{ gap: "14px" }}>
+            <form className="stack-sm" onSubmit={(e) => void handleEnviarRecado(e)} style={{ gap: "14px" }}>
               <div className="field">
                 <label className="field-label" htmlFor="recado-input">
                   Deixar um recado
@@ -270,6 +355,7 @@ export function InicioPage() {
                   onChange={(e) => {
                     setRecadoTexto(e.target.value);
                     setAvisoRecado(false);
+                    setErroRecado(null);
                   }}
                 />
               </div>
@@ -277,34 +363,45 @@ export function InicioPage() {
                 É uma preferência para a próxima verificação. O recado não aumenta seus limites nem
                 autoriza compras.
               </p>
-              <button type="submit" className="btn btn-secondary btn-full">
-                Enviar recado
+              <button
+                type="submit"
+                className="btn btn-secondary btn-full"
+                disabled={enviandoRecado}
+              >
+                {enviandoRecado ? "Enviando…" : "Enviar recado"}
               </button>
               {avisoRecado && (
                 <div className="alert-box alert-success" role="status">
                   Recado enviado para a próxima verificação.
                 </div>
               )}
+              {erroRecado && (
+                <div className="alert-box alert-error" role="alert">
+                  <span>{erroRecado}</span>
+                </div>
+              )}
             </form>
           </section>
 
-          <section className="card" aria-label="Cenários de demonstração">
-            <span className="kv-val-strong">Explore outros cenários</span>
-            <button
-              type="button"
-              className="btn btn-soft btn-full"
-              onClick={() => void handleCenario("sem_autorizacao")}
-            >
-              Sem autorização
-            </button>
-            <button
-              type="button"
-              className="btn btn-soft btn-full"
-              onClick={() => void handleCenario("esgotada")}
-            >
-              Autorização esgotada
-            </button>
-          </section>
+          {!modoApi && (
+            <section className="card" aria-label="Cenários de demonstração">
+              <span className="kv-val-strong">Explore outros cenários</span>
+              <button
+                type="button"
+                className="btn btn-soft btn-full"
+                onClick={() => void handleCenario("sem_autorizacao")}
+              >
+                Sem autorização
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft btn-full"
+                onClick={() => void handleCenario("esgotada")}
+              >
+                Autorização esgotada
+              </button>
+            </section>
+          )}
         </div>
       </div>
     </AppShell>

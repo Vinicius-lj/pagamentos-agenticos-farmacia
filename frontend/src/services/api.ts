@@ -2,9 +2,11 @@ import type {
   CenarioDemo,
   CompraDetalhe,
   DadosNovaAutorizacao,
+  ExcecaoPendente,
   FarmaciaCatalogo,
   IndicadoresOperadora,
   ProdutoCatalogo,
+  RascunhoAutorizacao,
   ResumoPaciente,
   SessaoUsuario,
 } from "../domain/types";
@@ -14,6 +16,11 @@ export interface AuthService {
   sair(): Promise<void>;
 }
 
+export interface OpcoesAprovacao {
+  valorCentavos?: number;
+  tokenConfirmacao?: string;
+}
+
 export interface PacienteService {
   obterResumo(): Promise<ResumoPaciente>;
   listarCompras(): Promise<CompraDetalhe[]>;
@@ -21,9 +28,20 @@ export interface PacienteService {
   listarProdutos(): Promise<ProdutoCatalogo[]>;
   listarFarmacias(): Promise<FarmaciaCatalogo[]>;
   enviarRecado(mensagem: string): Promise<ResumoPaciente>;
-  aprovarPendencia(excecaoId: string, codigoMfa: string): Promise<CompraDetalhe>;
+  revisarPendencia?(excecaoId: string): Promise<ExcecaoPendente>;
+  aprovarPendencia(
+    excecaoId: string,
+    codigoMfa: string,
+    opcoes?: OpcoesAprovacao,
+  ): Promise<CompraDetalhe | null>;
   recusarPendencia(excecaoId: string): Promise<ResumoPaciente>;
   limparAvisoSemCompra(): Promise<ResumoPaciente>;
+  rascunharAutorizacao?(dados: DadosNovaAutorizacao): Promise<RascunhoAutorizacao>;
+  assinarAutorizacao?(
+    mandateId: string,
+    resumo: string,
+    tokenConfirmacao?: string,
+  ): Promise<ResumoPaciente>;
   criarAutorizacao(dados: DadosNovaAutorizacao, codigoMfa: string): Promise<ResumoPaciente>;
   desligarAutorizacao(): Promise<ResumoPaciente>;
   aplicarCenarioDemo(cenario: CenarioDemo): Promise<ResumoPaciente>;
@@ -47,6 +65,18 @@ export class ErroCodigoMfa extends Error {
   }
 }
 
+export class ErroApi extends Error {
+  readonly status: number;
+  readonly codigo?: string;
+
+  constructor(mensagem: string, status: number, codigo?: string) {
+    super(mensagem);
+    this.name = "ErroApi";
+    this.status = status;
+    this.codigo = codigo;
+  }
+}
+
 export interface IdentidadeApi {
   userId: string;
   grupos: string[];
@@ -60,7 +90,7 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? "";
 export const COGNITO_CLIENT_ID: string = import.meta.env.VITE_COGNITO_CLIENT_ID ?? "";
 
 /**
- * Cliente HTTP preparado para plugar nos endpoints da frente 1 (API Gateway + Cognito).
+ * Cliente HTTP conectado aos endpoints do API Gateway + Cognito.
  * Não envia dados individuais sem token JWT válido.
  */
 export async function requisicaoHttp<T>(
@@ -72,7 +102,8 @@ export async function requisicaoHttp<T>(
     baseUrl?: string;
   } = {},
 ): Promise<T> {
-  const baseUrl = (opcoes.baseUrl ?? API_URL).replace(/\/+$/, "");
+  const urlConfigurada = opcoes.baseUrl ?? import.meta.env.VITE_API_URL ?? API_URL;
+  const baseUrl = String(urlConfigurada).replace(/\/+$/, "");
   if (!baseUrl) {
     throw new Error("VITE_API_URL não configurada para o modo api.");
   }
@@ -82,13 +113,39 @@ export async function requisicaoHttp<T>(
   if (opcoes.token) {
     headers.authorization = `Bearer ${opcoes.token}`;
   }
-  const resposta = await fetch(`${baseUrl}${caminho}`, {
-    method: opcoes.metodo ?? "GET",
-    headers,
-    body: opcoes.body ? JSON.stringify(opcoes.body) : undefined,
-  });
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${baseUrl}${caminho}`, {
+      method: opcoes.metodo ?? "GET",
+      headers,
+      body: opcoes.body !== undefined ? JSON.stringify(opcoes.body) : undefined,
+    });
+  } catch {
+    throw new Error("Não foi possível conectar ao servidor. Tente novamente.");
+  }
   if (!resposta.ok) {
-    throw new Error(`Erro ao comunicar com o servidor (${resposta.status}).`);
+    let codigo: string | undefined;
+    let mensagem: string | undefined;
+    try {
+      const corpo = (await resposta.json()) as {
+        codigo?: unknown;
+        mensagem?: unknown;
+        erro?: unknown;
+      };
+      if (typeof corpo.codigo === "string") codigo = corpo.codigo;
+      if (typeof corpo.mensagem === "string" && corpo.mensagem.trim()) {
+        mensagem = corpo.mensagem.trim();
+      } else if (typeof corpo.erro === "string" && corpo.erro.trim()) {
+        mensagem = corpo.erro.trim();
+      }
+    } catch {
+      // mantém mensagem genérica se o corpo não for JSON
+    }
+    throw new ErroApi(
+      mensagem ?? `Erro ao comunicar com o servidor (${resposta.status}).`,
+      resposta.status,
+      codigo,
+    );
   }
   return (await resposta.json()) as T;
 }
