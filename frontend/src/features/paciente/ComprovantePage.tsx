@@ -10,10 +10,18 @@ import type { CompraDetalhe } from "../../domain/types";
 export function ComprovantePage({ compraId }: { compraId: string }) {
   const { store } = useAppServices();
   const [compra, setCompra] = useState<CompraDetalhe | null | undefined>(undefined);
+  const [erro, setErro] = useState<string | null>(null);
   const [verPagamento, setVerPagamento] = useState(false);
 
   useEffect(() => {
-    void store.paciente.obterCompra(compraId).then((res) => setCompra(res));
+    setErro(null);
+    void store.paciente
+      .obterCompra(compraId)
+      .then((res) => setCompra(res))
+      .catch((e) => {
+        setErro(e instanceof Error && e.message ? e.message : "Não foi possível carregar o comprovante.");
+        setCompra(null);
+      });
   }, [store, compraId]);
 
   if (compra === undefined) {
@@ -31,6 +39,11 @@ export function ComprovantePage({ compraId }: { compraId: string }) {
           <p className="eyebrow">HISTÓRICO</p>
           <h1 className="page-title">Compra não encontrada</h1>
         </div>
+        {erro && (
+          <div className="alert-box alert-error" role="alert">
+            <span>{erro}</span>
+          </div>
+        )}
         <Link to="/paciente/historico" className="btn btn-secondary" style={{ width: "fit-content" }}>
           Voltar ao histórico
         </Link>

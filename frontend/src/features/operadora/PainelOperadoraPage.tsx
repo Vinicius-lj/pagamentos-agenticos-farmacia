@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAppServices } from "../../app/AppContext";
 import { AppShell } from "../../components/AppShell";
 import { ArrowRightIcon, InfoIcon, LockIcon } from "../../components/Icons";
@@ -32,6 +32,7 @@ function lerNumero(texto: string, fallback: number): number {
 export function PainelOperadoraPage() {
   const { store } = useAppServices();
   const [dados, setDados] = useState<IndicadoresOperadora | null>(null);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<AbaPainel>("executiva");
 
   const [pacientesInput, setPacientesInput] = useState("1000");
@@ -40,8 +41,10 @@ export function PainelOperadoraPage() {
   const [taxaInternacaoPctInput, setTaxaInternacaoPctInput] = useState("15");
   const [reducaoEsperadaPctInput, setReducaoEsperadaPctInput] = useState("25");
 
-  useEffect(() => {
-    void store.operadora.obterIndicadores().then((resposta) => {
+  const carregarIndicadores = useCallback(async () => {
+    setErroCarga(null);
+    try {
+      const resposta = await store.operadora.obterIndicadores();
       setDados(resposta);
       const p = resposta.viabilidadePadrao.premissas;
       setPacientesInput(String(p.pacientes));
@@ -49,8 +52,41 @@ export function PainelOperadoraPage() {
       setCustoInternacaoInput(String(p.custoInternacaoReais));
       setTaxaInternacaoPctInput(String(p.taxaInternacaoAnual * 100));
       setReducaoEsperadaPctInput(String(p.reducaoEsperada * 100));
-    });
+    } catch (erro) {
+      setErroCarga(
+        erro instanceof Error && erro.message
+          ? erro.message
+          : "Não foi possível carregar os indicadores agora.",
+      );
+    }
   }, [store]);
+
+  useEffect(() => {
+    void carregarIndicadores();
+  }, [carregarIndicadores]);
+
+  if (erroCarga) {
+    return (
+      <AppShell modo="operadora" rodapeTexto="Somente dados agregados e fictícios.">
+        <div className="page-header">
+          <p className="eyebrow">SAÚDE POPULACIONAL · PROGRAMA CONTÍNUO</p>
+          <h1 className="page-title">Não foi possível carregar</h1>
+        </div>
+        <div className="alert-box alert-error" role="alert">
+          <strong>Erro ao consultar indicadores</strong>
+          <span>{erroCarga}</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: "fit-content" }}
+          onClick={() => void carregarIndicadores()}
+        >
+          Tentar novamente
+        </button>
+      </AppShell>
+    );
+  }
 
   if (!dados) {
     return (

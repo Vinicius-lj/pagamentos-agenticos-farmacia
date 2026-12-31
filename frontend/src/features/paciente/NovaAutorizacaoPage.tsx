@@ -4,15 +4,28 @@ import { Link, useRouter } from "../../app/router";
 import { AppShell } from "../../components/AppShell";
 import { LockIcon } from "../../components/Icons";
 import { formatarMoeda, parseValorReaisParaCentavos } from "../../domain/formatters";
-import type { FarmaciaCatalogo, ProdutoCatalogo } from "../../domain/types";
-import { ErroCodigoMfa } from "../../services/api";
+import type { FarmaciaCatalogo, ProdutoCatalogo, RascunhoAutorizacao } from "../../domain/types";
+import { ErroApi, ErroCodigoMfa, ErroCredenciais } from "../../services/api";
+import { formatarDataLongaPtBr } from "../../services/apiBackend";
+
+function dataIsoMaisDias(dias: number): string {
+  const data = new Date();
+  data.setDate(data.getDate() + dias);
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
 
 export function NovaAutorizacaoPage() {
-  const { store } = useAppServices();
+  const { store, modoDados, confirmarIdentidade } = useAppServices();
   const { navigate } = useRouter();
+  const modoApi = modoDados === "api";
 
   const [produtos, setProdutos] = useState<ProdutoCatalogo[]>([]);
   const [farmacias, setFarmacias] = useState<FarmaciaCatalogo[]>([]);
+  const [carregandoCatalogo, setCarregandoCatalogo] = useState(true);
+  const [erroCatalogo, setErroCatalogo] = useState<string | null>(null);
 
   const [etapa, setEtapa] = useState<"formulario" | "revisao">("formulario");
   const [sku, setSku] = useState("losartana-50mg-30cp-lab-a");
@@ -23,28 +36,69 @@ export function NovaAutorizacaoPage() {
   const [limiteCompra, setLimiteCompra] = useState("R$ 45,00");
   const [limiteTotal, setLimiteTotal] = useState("R$ 540,00");
   const [maxCompras, setMaxCompras] = useState("12");
-  const [validade, setValidade] = useState("18 de junho do próximo ano");
-  const [preferencia, setPreferencia] = useState("Ex.: prefiro entrega à tarde");
+  const [validade, setValidade] = useState(
+    modoApi ? dataIsoMaisDias(300) : "18 de junho do próximo ano",
+  );
+  const [preferencia, setPreferencia] = useState(
+    modoApi ? "" : "Ex.: prefiro entrega à tarde",
+  );
 
-  const [codigo, setCodigo] = useState("123456");
+  const [rascunho, setRascunho] = useState<RascunhoAutorizacao | null>(null);
+  const [enviandoFormulario, setEnviandoFormulario] = useState(false);
+  const [erroFormulario, setErroFormulario] = useState<string | null>(null);
+
+  const [senha, setSenha] = useState("");
+  const [codigo, setCodigo] = useState(modoApi ? "" : "123456");
+  const [enviandoAssinatura, setEnviandoAssinatura] = useState(false);
   const [erroCodigo, setErroCodigo] = useState(false);
+  const [erroAssinatura, setErroAssinatura] = useState<string | null>(null);
 
   useEffect(() => {
-    void Promise.all([
-      store.paciente.listarProdutos(),
-      store.paciente.listarFarmacias(),
-    ]).then(([prods, farms]) => {
-      setProdutos(prods);
-      setFarmacias(farms);
-    });
-  }, [store]);
+    let ativo = true;
+    setCarregandoCatalogo(true);
+    setErroCatalogo(null);
+
+    void Promise.all([store.paciente.listarProdutos(), store.paciente.listarFarmacias()])
+      .then(([prods, farms]) => {
+        if (!ativo) return;
+        setProdutos(prods);
+        setFarmacias(farms);
+
+        if (prods.length > 0) {
+          setSku((atual) => {
+            const encontrado = prods.find((p) => p.sku === atual && !p.retencaoReceita);
+            if (encontrado) return encontrado.sku;
+            const primeiroPermitido = prods.find((p) => !p.retencaoReceita);
+            return primeiroPermitido?.sku ?? prods[0]!.sku;
+          });
+        }
+        if (farms.length > 0 && modoApi) {
+          setFarmaciaIds(farms.map((f) => f.farmaciaId));
+        }
+      })
+      .catch((erro) => {
+        if (!ativo) return;
+        setErroCatalogo(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível carregar os medicamentos e farmácias.",
+        );
+      })
+      .finally(() => {
+        if (ativo) setCarregandoCatalogo(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [store, modoApi]);
 
   const produtoSelecionado = produtos.find((p) => p.sku === sku);
   const maxPorCompraCentavos = parseValorReaisParaCentavos(limiteCompra) || 4500;
   const maxTotalCentavos = parseValorReaisParaCentavos(limiteTotal) || 54000;
   const maxComprasNum = Math.max(1, Number.parseInt(maxCompras, 10) || 12);
   const consumoNum = Math.max(1, Number.parseInt(consumoDiario, 10) || 1);
-  const estoqueNum = Math.max(0, Number.parseInt(comprimidosEmCasa, 10) || 16);
+  const estoqueNum = Math.max(0, Number.parseInt(comprimidosEmCasa, 10) || 0);
 
   const toggleFarmacia = (id: string) => {
     setFarmaciaIds((atual) => {
@@ -57,6 +111,40 @@ export function NovaAutorizacaoPage() {
 
   const assinar = async (codigoParaUsar: string) => {
     setErroCodigo(false);
+    setErroAssinatura(null);
+
+    if (modoApi && store.paciente.assinarAutorizacao && rascunho) {
+      setEnviandoAssinatura(true);
+      try {
+        const novaSessao = await confirmarIdentidade(senha, codigoParaUsar);
+        await store.paciente.assinarAutorizacao(
+          rascunho.mandateId,
+          rascunho.resumo,
+          novaSessao.token,
+        );
+        navigate("/paciente");
+      } catch (erro) {
+        if (erro instanceof ErroCredenciais) {
+          setErroAssinatura(erro.message || "E-mail ou senha incorretos.");
+        } else if (erro instanceof ErroCodigoMfa) {
+          setCodigo(codigoParaUsar);
+          setErroCodigo(true);
+          setErroAssinatura(erro.message || "Código incorreto. Tente novamente.");
+        } else if (erro instanceof ErroApi) {
+          setErroAssinatura(erro.message);
+        } else {
+          setErroAssinatura(
+            erro instanceof Error && erro.message
+              ? erro.message
+              : "Não foi possível assinar a autorização.",
+          );
+        }
+      } finally {
+        setEnviandoAssinatura(false);
+      }
+      return;
+    }
+
     try {
       await store.paciente.criarAutorizacao(
         {
@@ -78,13 +166,55 @@ export function NovaAutorizacaoPage() {
       if (erro instanceof ErroCodigoMfa) {
         setCodigo(codigoParaUsar);
         setErroCodigo(true);
+      } else {
+        setErroAssinatura(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível assinar a autorização.",
+        );
       }
     }
   };
 
-  const handleRevisar = (e: FormEvent) => {
+  const handleRevisar = async (e: FormEvent) => {
     e.preventDefault();
+    setErroFormulario(null);
     if (produtoSelecionado?.retencaoReceita) return;
+
+    if (modoApi && store.paciente.rascunharAutorizacao) {
+      setEnviandoFormulario(true);
+      try {
+        const novoRascunho = await store.paciente.rascunharAutorizacao({
+          sku,
+          aceitaGenerico,
+          farmaciaIds,
+          consumoDiario: consumoNum,
+          comprimidosEmCasa: estoqueNum,
+          maxPorCompraCentavos,
+          maxTotalCentavos,
+          maxCompras: maxComprasNum,
+          validoAteTexto: validade,
+          validoAteIso: validade,
+          preferencia,
+        });
+        setRascunho(novoRascunho);
+        setSenha("");
+        setCodigo("");
+        setErroCodigo(false);
+        setErroAssinatura(null);
+        setEtapa("revisao");
+      } catch (erro) {
+        setErroFormulario(
+          erro instanceof Error && erro.message
+            ? erro.message
+            : "Não foi possível revisar sua autorização. Confira os dados e tente novamente.",
+        );
+      } finally {
+        setEnviandoFormulario(false);
+      }
+      return;
+    }
+
     setEtapa("revisao");
   };
 
@@ -94,6 +224,27 @@ export function NovaAutorizacaoPage() {
   };
 
   if (etapa === "revisao") {
+    const pedidoRevisao = rascunho?.pedido;
+    const tituloMedicamento =
+      pedidoRevisao?.titulo ?? produtoSelecionado?.titulo ?? "Medicamento autorizado";
+    const aceitaGenRevisao = pedidoRevisao ? pedidoRevisao.aceitaGenerico : aceitaGenerico;
+    const nomesFarmacias = pedidoRevisao
+      ? pedidoRevisao.farmacias.map((f) => f.nome).join(" e ")
+      : farmacias
+          .filter((f) => farmaciaIds.includes(f.farmaciaId))
+          .map((f) => f.nome)
+          .join(" e ");
+    const consumoRevisao = pedidoRevisao?.consumoDiario ?? consumoNum;
+    const estoqueRevisao = pedidoRevisao?.comprimidosEmCasa ?? estoqueNum;
+    const maxCompraRevisao = pedidoRevisao?.maxPorCompraCentavos ?? maxPorCompraCentavos;
+    const maxTotalRevisao = pedidoRevisao?.maxTotalCentavos ?? maxTotalCentavos;
+    const maxComprasRevisao = pedidoRevisao?.maxCompras ?? maxComprasNum;
+    const intervaloRevisao = pedidoRevisao?.intervaloMinimoDias ?? 25;
+    const validadeRevisao = pedidoRevisao
+      ? formatarDataLongaPtBr(pedidoRevisao.validoAte)
+      : validade;
+    const preferenciaRevisao = pedidoRevisao ? pedidoRevisao.preferencia : preferencia;
+
     return (
       <AppShell modo="paciente">
         <div className="page-header">
@@ -110,54 +261,47 @@ export function NovaAutorizacaoPage() {
             <div className="kv-list">
               <div className="kv-stack">
                 <span className="kv-key">Medicamento</span>
-                <span className="kv-val">
-                  {produtoSelecionado?.titulo ?? "Medicamento de demonstração"}
-                </span>
+                <span className="kv-val">{tituloMedicamento}</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Genérico</span>
                 <span className="kv-val">
-                  {aceitaGenerico ? "Sim, aceito genérico" : "Somente referência"}
+                  {aceitaGenRevisao ? "Sim, aceito genérico" : "Somente referência"}
                 </span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Farmácias autorizadas</span>
-                <span className="kv-val">
-                  {farmacias
-                    .filter((f) => farmaciaIds.includes(f.farmaciaId))
-                    .map((f) => f.nome)
-                    .join(" e ")}
-                </span>
+                <span className="kv-val">{nomesFarmacias}</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Uso e estoque inicial</span>
                 <span className="kv-val">
-                  {consumoNum} comprimido por dia · {estoqueNum} em casa
+                  {consumoRevisao} comprimido por dia · {estoqueRevisao} em casa
                 </span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Limite por compra</span>
-                <span className="kv-val">{formatarMoeda(maxPorCompraCentavos)}, com frete</span>
+                <span className="kv-val">{formatarMoeda(maxCompraRevisao)}, com frete</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Limite total</span>
-                <span className="kv-val">{formatarMoeda(maxTotalCentavos)}</span>
+                <span className="kv-val">{formatarMoeda(maxTotalRevisao)}</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Máximo de compras</span>
-                <span className="kv-val">{maxComprasNum} compras</span>
+                <span className="kv-val">{maxComprasRevisao} compras</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Intervalo mínimo</span>
-                <span className="kv-val">25 dias entre compras</span>
+                <span className="kv-val">{intervaloRevisao} dias entre compras</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Validade</span>
-                <span className="kv-val">Até {validade}</span>
+                <span className="kv-val">Até {validadeRevisao}</span>
               </div>
               <div className="kv-stack">
                 <span className="kv-key">Preferência de entrega</span>
-                <span className="kv-val">{preferencia || "Nenhuma"}</span>
+                <span className="kv-val">{preferenciaRevisao || "Nenhuma"}</span>
               </div>
             </div>
           </section>
@@ -165,15 +309,39 @@ export function NovaAutorizacaoPage() {
           <section className="card">
             <span className="badge badge-info">
               <LockIcon size={16} />
-              <span>Assinatura de demonstração</span>
+              <span>{modoApi ? "Assinatura com confirmação" : "Assinatura de demonstração"}</span>
             </span>
-            <h2 className="card-title">Assinar com um código</h2>
+            <h2 className="card-title">
+              {modoApi ? "Confirmar com senha e código" : "Assinar com um código"}
+            </h2>
             <p className="body-text">
-              Compras fora das regras precisam da sua aprovação. Você pode desligar a reposição
-              quando quiser.
+              {modoApi
+                ? "Para proteger sua autorização, digite sua senha e um código novo do aplicativo autenticador."
+                : "Compras fora das regras precisam da sua aprovação. Você pode desligar a reposição quando quiser."}
             </p>
 
             <form className="stack-sm" onSubmit={handleAssinarSubmit} style={{ gap: "14px" }}>
+              {modoApi && (
+                <div className="field">
+                  <label className="field-label" htmlFor="assinar-senha">
+                    Sua senha
+                  </label>
+                  <input
+                    id="assinar-senha"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Digite sua senha"
+                    className="field-input"
+                    value={senha}
+                    onChange={(e) => {
+                      setSenha(e.target.value);
+                      setErroAssinatura(null);
+                    }}
+                    required
+                  />
+                </div>
+              )}
+
               <div className="field">
                 <label className="field-label" htmlFor="assinar-codigo">
                   Código de 6 números
@@ -182,25 +350,30 @@ export function NovaAutorizacaoPage() {
                   id="assinar-codigo"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
+                  placeholder={modoApi ? "000000" : undefined}
                   className="field-input"
                   value={codigo}
                   onChange={(e) => {
                     setCodigo(e.target.value);
                     setErroCodigo(false);
+                    setErroAssinatura(null);
                   }}
                   required
                 />
               </div>
 
-              {erroCodigo && (
+              {(erroCodigo || erroAssinatura) && (
                 <div className="alert-box alert-error" role="alert">
-                  <strong>Código incorreto</strong>
-                  <span>Nada foi assinado. Use 123456 para tentar de novo.</span>
+                  <strong>{erroCodigo ? "Código incorreto" : "Não foi possível assinar"}</strong>
+                  <span>
+                    {erroAssinatura ?? "Nada foi assinado. Use 123456 para tentar de novo."}
+                  </span>
                 </div>
               )}
 
-              {erroCodigo ? (
+              {!modoApi && erroCodigo ? (
                 <button
                   type="button"
                   className="btn btn-primary btn-full"
@@ -213,25 +386,33 @@ export function NovaAutorizacaoPage() {
                 </button>
               ) : (
                 <>
-                  <button type="submit" className="btn btn-primary btn-full">
-                    Assinar autorização
-                  </button>
                   <button
-                    type="button"
-                    className="btn btn-secondary btn-full"
-                    onClick={() => void assinar("000000")}
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={enviandoAssinatura}
                   >
-                    Testar código 000000
+                    {enviandoAssinatura ? "Assinando…" : "Assinar autorização"}
                   </button>
+                  {!modoApi && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-full"
+                      onClick={() => void assinar("000000")}
+                    >
+                      Testar código 000000
+                    </button>
+                  )}
                 </>
               )}
 
               <button
                 type="button"
                 className="btn btn-secondary btn-full"
+                disabled={enviandoAssinatura}
                 onClick={() => {
                   setEtapa("formulario");
                   setErroCodigo(false);
+                  setErroAssinatura(null);
                 }}
               >
                 Editar regras
@@ -249,11 +430,20 @@ export function NovaAutorizacaoPage() {
         <p className="eyebrow">ETAPA 1 DE 2 / AUTORIZAÇÃO</p>
         <h1 className="page-title">Nova autorização</h1>
         <p className="page-subtitle">
-          Defina as regras de compra. Estes são dados preenchidos para a demonstração.
+          {modoApi
+            ? "Defina as regras da sua reposição automática."
+            : "Defina as regras de compra. Estes são dados preenchidos para a demonstração."}
         </p>
       </div>
 
-      <form className="two-col" onSubmit={handleRevisar}>
+      {erroCatalogo && (
+        <div className="alert-box alert-error" role="alert">
+          <strong>Não foi possível carregar o catálogo</strong>
+          <span>{erroCatalogo}</span>
+        </div>
+      )}
+
+      <form className="two-col" onSubmit={(e) => void handleRevisar(e)}>
         <section className="card">
           <h2 className="card-title">Medicamento e estoque</h2>
 
@@ -266,6 +456,7 @@ export function NovaAutorizacaoPage() {
               className="field-select"
               value={sku}
               onChange={(e) => setSku(e.target.value)}
+              disabled={carregandoCatalogo || produtos.length === 0}
             >
               {produtos.map((p) => (
                 <option key={p.sku} value={p.sku} disabled={p.retencaoReceita}>
@@ -311,6 +502,7 @@ export function NovaAutorizacaoPage() {
                 id="nova-consumo"
                 type="number"
                 min={1}
+                max={10}
                 className="field-input"
                 value={consumoDiario}
                 onChange={(e) => setConsumoDiario(e.target.value)}
@@ -325,6 +517,7 @@ export function NovaAutorizacaoPage() {
                 id="nova-estoque"
                 type="number"
                 min={0}
+                max={1000}
                 className="field-input"
                 value={comprimidosEmCasa}
                 onChange={(e) => setComprimidosEmCasa(e.target.value)}
@@ -385,14 +578,27 @@ export function NovaAutorizacaoPage() {
             <label className="field-label" htmlFor="nova-validade">
               Validade
             </label>
-            <input
-              id="nova-validade"
-              type="text"
-              className="field-input"
-              value={validade}
-              onChange={(e) => setValidade(e.target.value)}
-              required
-            />
+            {modoApi ? (
+              <input
+                id="nova-validade"
+                type="date"
+                min={dataIsoMaisDias(1)}
+                max={dataIsoMaisDias(365)}
+                className="field-input"
+                value={validade}
+                onChange={(e) => setValidade(e.target.value)}
+                required
+              />
+            ) : (
+              <input
+                id="nova-validade"
+                type="text"
+                className="field-input"
+                value={validade}
+                onChange={(e) => setValidade(e.target.value)}
+                required
+              />
+            )}
           </div>
 
           <div className="field">
@@ -402,6 +608,8 @@ export function NovaAutorizacaoPage() {
             <input
               id="nova-preferencia"
               type="text"
+              maxLength={300}
+              placeholder={modoApi ? "Ex.: prefiro entrega à tarde" : undefined}
               className="field-input"
               value={preferencia}
               onChange={(e) => setPreferencia(e.target.value)}
@@ -409,8 +617,19 @@ export function NovaAutorizacaoPage() {
             <span className="small-note">A preferência não aumenta seus limites.</span>
           </div>
 
-          <button type="submit" className="btn btn-primary btn-full">
-            Revisar autorização
+          {erroFormulario && (
+            <div className="alert-box alert-error" role="alert">
+              <strong>Confira os dados</strong>
+              <span>{erroFormulario}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={enviandoFormulario || carregandoCatalogo || produtos.length === 0}
+          >
+            {enviandoFormulario ? "Preparando revisão…" : "Revisar autorização"}
           </button>
           <Link to="/paciente/autorizacao" className="btn btn-secondary btn-full">
             Cancelar

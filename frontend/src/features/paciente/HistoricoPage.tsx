@@ -10,7 +10,7 @@ import type { CompraDetalhe } from "../../domain/types";
 function LinhaCompra({ compra }: { compra: CompraDetalhe }) {
   const estado = apresentarSituacaoCompra(compra);
   return (
-    <Link to={`/paciente/compras/${compra.id}`} className="compra-row">
+    <Link to={`/paciente/compras/${encodeURIComponent(compra.id)}`} className="compra-row">
       <span className="compra-date">{compra.dataTexto}</span>
       <span className="compra-farmacia">{compra.farmacia}</span>
       <div className="compra-trailing">
@@ -24,14 +24,23 @@ function LinhaCompra({ compra }: { compra: CompraDetalhe }) {
 
 export function HistoricoPage() {
   const { store } = useAppServices();
-  const [compras, setCompras] = useState<CompraDetalhe[]>([]);
+  const [compras, setCompras] = useState<CompraDetalhe[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    void store.paciente.listarCompras().then(setCompras);
+    setErro(null);
+    void store.paciente
+      .listarCompras()
+      .then(setCompras)
+      .catch((e) => {
+        setErro(e instanceof Error && e.message ? e.message : "Não foi possível carregar o histórico.");
+        setCompras([]);
+      });
   }, [store]);
 
-  const principais = compras.filter((c) => !c.exemploIndependente);
-  const exemplos = compras.filter((c) => c.exemploIndependente);
+  const lista = compras ?? [];
+  const principais = lista.filter((c) => !c.exemploIndependente);
+  const exemplos = lista.filter((c) => c.exemploIndependente);
 
   return (
     <AppShell modo="paciente">
@@ -41,8 +50,16 @@ export function HistoricoPage() {
         <p className="page-subtitle">Confira as compras e os comprovantes da reposição.</p>
       </div>
 
+      {erro && (
+        <div className="alert-box alert-error" role="alert">
+          <span>{erro}</span>
+        </div>
+      )}
+
       <section className="card" aria-label="Suas compras">
-        {principais.length > 0 ? (
+        {compras === null ? (
+          <p className="body-text">Carregando…</p>
+        ) : principais.length > 0 ? (
           <div className="stack-sm">
             {principais.map((c) => (
               <LinhaCompra key={c.id} compra={c} />
