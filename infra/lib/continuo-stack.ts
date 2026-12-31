@@ -9,6 +9,7 @@ import { Chaves } from "./chaves.js";
 import { Compras } from "./compras.js";
 import { Dados } from "./dados.js";
 import { Login } from "./login.js";
+import { Mandatos } from "./mandatos.js";
 
 const codigoBackend = fileURLToPath(new URL("../../backend/src", import.meta.url));
 
@@ -62,6 +63,26 @@ export class ContinuoStack extends Stack {
       reconciliador: compras.reconciliador,
     });
     if (frente3.iniciador) compras.retomarCom(frente3.iniciador);
+
+    const mandatos = new Mandatos(this, "Mandatos", {
+      tabelas,
+      chaves,
+      compras: compras.servico,
+      iniciador: frente3.iniciador,
+    });
+    mandatos.publicarEm(api, autorizador);
+
+    const indicadores = new Function(this, "Indicadores", {
+      runtime: Runtime.PYTHON_3_12,
+      handler: "continuo.indicadores.handler.handler",
+      code: codigo,
+    });
+    api.addRoutes({
+      path: "/operadora/indicadores",
+      methods: [HttpMethod.GET],
+      integration: new HttpLambdaIntegration("IndicadoresIntegracao", indicadores),
+      authorizer: autorizador,
+    });
 
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
   }

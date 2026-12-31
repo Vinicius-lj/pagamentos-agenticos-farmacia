@@ -16,6 +16,17 @@ export class Dados extends Construct {
     eventos: this.criarTabela("Eventos", "taskId", "ordem"),
   };
 
+  constructor(scope: Construct, id: string) {
+    super(scope, id);
+    // Permite listar só o que é de um paciente, sem ler a tabela inteira.
+    for (const tabela of [this.tabelas.mandatos, this.tabelas.excecoes]) {
+      tabela.addGlobalSecondaryIndex({
+        indexName: "porUsuario",
+        partitionKey: { name: "userId", type: AttributeType.STRING },
+      });
+    }
+  }
+
   private criarTabela(nome: string, particao: string, ordenacao?: string) {
     const tabela = new Table(this, nome, {
       partitionKey: { name: particao, type: AttributeType.STRING },

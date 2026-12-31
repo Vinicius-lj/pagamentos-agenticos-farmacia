@@ -27,9 +27,8 @@ test("só o Serviço de Compras paga e fecha mandatos", () => {
   assert.deepEqual(quemAssinaCom("Agente"), ["ComprasServico"]);
 });
 
-test("quem compra não consegue assinar a autorização do paciente", () => {
-  // Quando o Serviço de Mandatos existir, ele deve ser o único da lista.
-  assert.deepEqual(quemAssinaCom("Plataforma"), []);
+test("só o Serviço de Mandatos assina a autorização do paciente", () => {
+  assert.deepEqual(quemAssinaCom("Plataforma"), ["MandatosServico"]);
 });
 
 test("recibos são assinados pelo Serviço de Compras e pelo Reconciliador", () => {
